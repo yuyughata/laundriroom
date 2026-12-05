@@ -239,7 +239,12 @@ export function NewOrderForm({
         </div>
         <div>
           <label className="label" htmlFor="notes">Notes (optional)</label>
-          <textarea id="notes" name="notes" rows={2} className="field" placeholder="Stains, delicate items, address details…" />
+          <div className="mb-2 rounded-card border border-champagne/40 bg-champagne/10 p-3 text-xs text-ink">
+            🧺 Ask the customer which items need <strong>starch</strong>, and which <strong>new/bright items may bleed</strong>
+            (run colour) — note them here so they&apos;re separated and don&apos;t stain other clothes.
+          </div>
+          <textarea id="notes" name="notes" rows={3} className="field"
+            placeholder="e.g. Starch the 2 white shirts · Red ankara is new, may bleed — wash separately · Stains, delicate items…" />
         </div>
       </section>
 

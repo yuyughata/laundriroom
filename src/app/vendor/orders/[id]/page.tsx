@@ -48,6 +48,12 @@ export default async function VendorOrderDetail({ params }: { params: { id: stri
     <VendorShell active="/vendor/queue" vendorName={ctx.vendorName} isManager={ctx.isManager}
       staffName={ctx.profile.full_name} staffRole={ctx.roleLabel} branchName={ctx.branchName}>
       <Link href="/vendor/queue" className="text-sm text-slate">← Queue</Link>
+      {o.notes && (
+        <div className="mt-3 rounded-card border border-warn/40 bg-warn/10 p-3 text-sm text-ink">
+          📝 <strong>Customer notes:</strong> {o.notes}
+          <span className="mt-1 block text-xs text-slate">Check for items to <strong>starch</strong> or that may <strong>bleed</strong> — separate them before washing.</span>
+        </div>
+      )}
       <OrderWorkspace
         showEarnings={ctx.isManager}
         order={o}

@@ -423,7 +423,13 @@ export function OrderForm({
 
       <div>
         <label className="label" htmlFor="notes">Notes for the laundry (optional)</label>
-        <textarea id="notes" name="notes" rows={2} className="field" placeholder="Gate code, delicate items…" />
+        <div className="mb-2 rounded-card border border-champagne/40 bg-champagne/10 p-3 text-xs text-ink">
+          🧺 <strong>Help us protect your clothes.</strong> Please list any items that need
+          <strong> starch</strong>, and any <strong>new or brightly coloured items that may bleed</strong> (run
+          colour) in the wash — so we can separate them and keep them from staining the rest.
+        </div>
+        <textarea id="notes" name="notes" rows={3} className="field"
+          placeholder="e.g. Starch the 2 white shirts · The red ankara is new and may bleed, please wash separately · Gate code 1234" />
       </div>
 
       {/* Estimate so far */}
