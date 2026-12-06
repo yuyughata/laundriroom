@@ -331,7 +331,6 @@ export function OrderForm({
                     <div>
                       <p className="text-sm font-medium text-ink">{e.name}</p>
                       {e.description && <p className="text-xs text-slate">{e.description}</p>}
-                      <p className="text-[11px] text-slate">{e.scope === "item" ? "Per item" : "Whole order"}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-ink">

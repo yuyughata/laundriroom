@@ -37,7 +37,6 @@ function readExtra(fd: FormData): { error: string } | { fields: ExtraFields } {
   const name = String(fd.get("name") || "").trim();
   const description = String(fd.get("description") || "").trim() || null;
   const priceType = String(fd.get("price_type") || "fixed") === "percent" ? "percent" : "fixed";
-  const scope = String(fd.get("scope") || "order") === "item" ? "item" : "order";
   const percent = Math.max(0, Math.min(100, Number(fd.get("percent") || 0)));
   const price = Math.max(0, Number(fd.get("price") || 0));
   if (!name) return { error: "Enter a name." };
@@ -46,7 +45,9 @@ function readExtra(fd: FormData): { error: string } | { fields: ExtraFields } {
   if (priceType === "fixed" && !(price > 0)) return { error: "Enter a price greater than 0." };
   return {
     fields: {
-      name, description, price_type: priceType, scope,
+      name, description, price_type: priceType,
+      // Extras are per-garment (0066); staff can "apply to all items" at check-in.
+      scope: "item",
       price: priceType === "fixed" ? price : 0,
       percent: priceType === "percent" ? percent : 0,
     },

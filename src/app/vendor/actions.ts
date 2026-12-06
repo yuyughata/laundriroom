@@ -116,20 +116,29 @@ export async function applyItemExtra(order_id: string, order_item_id: string, ex
   return { ok: true };
 }
 
-/** Apply an order-scope extra to the whole order (once). */
-export async function applyOrderExtra(order_id: string, extra_id: string) {
+/** Apply an extra to every checked-in item at once (priced per item). Skips
+ *  items that already have this extra, so a repeat tap won't double-charge. */
+export async function applyExtraToAllItems(order_id: string, extra_id: string) {
   const ctx = await getVendorContext();
   const supabase = createClient();
   if (!(await ownsOrder(supabase, order_id, ctx.vendorId))) return { error: "Wrong laundry." };
   const snap = await extraSnapshot(supabase, extra_id, ctx.vendorId);
   if (!snap) return { error: "That extra isn't available." };
-  const { error } = await supabase.from("order_extras").insert({ order_id, order_item_id: null, ...snap, scope: "order", applied: true } as never);
+  const { data: items } = await supabase.from("order_items").select("id").eq("order_id", order_id);
+  const all = ((items ?? []) as { id: string }[]).map((i) => i.id);
+  if (all.length === 0) return { error: "Check in items first." };
+  const { data: existing } = await supabase.from("order_extras")
+    .select("order_item_id").eq("order_id", order_id).eq("extra_id", extra_id).not("order_item_id", "is", null);
+  const have = new Set(((existing ?? []) as { order_item_id: string }[]).map((r) => r.order_item_id));
+  const rows = all.filter((id) => !have.has(id)).map((id) => ({ order_id, order_item_id: id, ...snap, scope: "item", applied: true }));
+  if (rows.length === 0) return { ok: true };
+  const { error } = await supabase.from("order_extras").insert(rows as never);
   if (error) return { error: error.message };
   revalidatePath(`/vendor/orders/${order_id}`);
   return { ok: true };
 }
 
-/** Remove an applied extra (item or order scope). */
+/** Remove an applied extra (by order_extras row id). */
 export async function removeOrderExtra(order_id: string, order_extra_id: string) {
   const ctx = await getVendorContext();
   const supabase = createClient();

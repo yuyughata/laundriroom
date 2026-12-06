@@ -5,38 +5,9 @@ import { money } from "@/lib/format";
 import type { ServiceExtra } from "@/lib/database.types";
 import { saveVendorExtra, toggleVendorExtra, deleteVendorExtra } from "@/lib/vendorExtrasActions";
 
-/** "10% of items" or a fixed ₦ amount. */
+/** "10%" or a fixed ₦ amount. */
 function priceLabel(e: Pick<ServiceExtra, "price" | "price_type" | "percent">) {
   return e.price_type === "percent" ? `${Number(e.percent ?? 0)}%` : money(e.price);
-}
-function scopeLabel(e: Pick<ServiceExtra, "scope">) {
-  return e.scope === "item" ? "per item" : "whole order";
-}
-
-/** Whole order vs per item. */
-function ScopeFields({ extra }: { extra?: ServiceExtra }) {
-  const [scope, setScope] = useState<"item" | "order">(extra?.scope === "item" ? "item" : "order");
-  return (
-    <div>
-      <p className="label">Applies to</p>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setScope("order")}
-          className={`rounded-card border p-2 text-xs ${scope === "order" ? "border-ink bg-ink text-ivory" : "border-ink/15 bg-white text-ink"}`}>
-          All clothes (whole order)
-        </button>
-        <button type="button" onClick={() => setScope("item")}
-          className={`rounded-card border p-2 text-xs ${scope === "item" ? "border-ink bg-ink text-ivory" : "border-ink/15 bg-white text-ink"}`}>
-          Individual clothes
-        </button>
-      </div>
-      <input type="hidden" name="scope" value={scope} />
-      <p className="mt-1 text-xs text-slate">
-        {scope === "item"
-          ? "Staff pick this per garment at check-in; a % is of that item's price."
-          : "Staff apply this once to the whole order after check-in; a % is of the items total."}
-      </p>
-    </div>
-  );
 }
 
 /** Shared Fixed-₦ / Percentage control for the new + edit forms. */
@@ -82,7 +53,7 @@ export function ExtrasManager({ extras }: { extras: ServiceExtra[] }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-lg text-ink">Premium extras</h2>
-          <p className="mt-1 max-w-xl text-sm text-slate">High-end add-ons customers can choose on a premium order. Each is a flat price or a percentage of their items total.</p>
+          <p className="mt-1 max-w-xl text-sm text-slate">High-end add-ons customers can request on any order. Each is a flat ₦ price or a % of the item&apos;s price. Staff apply them per garment at check-in — or to every garment in one tap.</p>
         </div>
         {!adding && <button className="btn-primary text-sm" onClick={() => setAdding(true)}>Add extra</button>}
       </div>
@@ -96,7 +67,6 @@ export function ExtrasManager({ extras }: { extras: ServiceExtra[] }) {
           <p className="font-medium text-ink">New premium extra</p>
           <input className="field" name="name" placeholder="Name (e.g. Premium detergent)" />
           <input className="field" name="description" placeholder="Short description (optional)" />
-          <ScopeFields />
           <PriceFields />
           {err && <p className="text-xs text-danger">{err}</p>}
           <div className="flex gap-2">
@@ -108,7 +78,7 @@ export function ExtrasManager({ extras }: { extras: ServiceExtra[] }) {
 
       {extras.length === 0 ? (
         <p className="mt-4 rounded-card border border-ink/10 bg-white p-5 text-sm text-slate">
-          No premium extras yet. Add one so customers can pick it on a premium order.
+          No premium extras yet. Add one so customers can request it and staff can apply it at check-in.
         </p>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -133,10 +103,7 @@ function ExtraCard({ extra }: { extra: ServiceExtra }) {
               <p className="font-medium text-ink">{extra.name}</p>
               {extra.description && <p className="text-xs text-slate">{extra.description}</p>}
             </div>
-            <div className="text-right">
-              <p className="font-display text-lg text-ink">{priceLabel(extra)}</p>
-              <p className="text-[11px] text-slate">{scopeLabel(extra)}</p>
-            </div>
+            <p className="font-display text-lg text-ink">{priceLabel(extra)}</p>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setEdit(true)}>Edit</button>
@@ -159,7 +126,6 @@ function ExtraCard({ extra }: { extra: ServiceExtra }) {
           <input type="hidden" name="id" value={extra.id} />
           <input className="field" name="name" defaultValue={extra.name} />
           <input className="field" name="description" defaultValue={extra.description ?? ""} placeholder="Description" />
-          <ScopeFields extra={extra} />
           <PriceFields extra={extra} />
           {err && <p className="text-xs text-danger">{err}</p>}
           <div className="flex gap-2">
