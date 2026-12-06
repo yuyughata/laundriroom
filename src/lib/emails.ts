@@ -150,6 +150,19 @@ export const EMAIL_TEMPLATES: Record<string, (ctx: EmailContext) => { subject: s
     button: { label: "Track your order", url: String(ctx.track_url ?? "#"), tone: "ink" },
   }),
 
+  order_priced: (ctx) => build(`Your order ${c(ctx, "order_code")} total is ready`, {
+    preheader: `Order ${c(ctx, "order_code")} is checked in — review and pay`,
+    heading: "Your total is ready",
+    paragraphs: [
+      `Hi ${c(ctx, "customer_name", "there")}, your order <strong>${c(ctx, "order_code")}</strong> with ${c(ctx, "vendor_name", "your laundry")} has been checked in and priced.`,
+      ctx.invoice_url
+        ? `Your invoice is attached to this email — you can also <a href="${esc(String(ctx.invoice_url))}">download it here</a>.`
+        : `You can download your invoice from your order page.`,
+    ],
+    rows: [{ label: "Order total", value: String(ctx.total ?? "—") }],
+    button: { label: `Review & pay ${c(ctx, "total")}`, url: String(ctx.track_url ?? "#"), tone: "champagne" },
+  }),
+
   pickup_assigned: (ctx) => build(`A rider is on the way — ${c(ctx, "order_code")}`, {
     preheader: "Your pickup rider is assigned",
     heading: "A rider is on the way",

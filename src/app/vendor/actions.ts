@@ -8,9 +8,36 @@ import { notifyOrder } from "@/lib/notify";
 import { loadPricing, quoteDelivery } from "@/lib/deliveryPricing";
 import { geocode, addressText, mapsConfigured } from "@/lib/maps";
 import { parsePromoFields } from "@/lib/promoForm";
+import { buildInvoicePdf } from "@/lib/invoice";
 import type {
   ServiceType, StageKind, EntryMode, ReturnMode, DeliveredBy, PaymentTiming, ServiceTier, Turnaround,
+  Order, OrderItem, ItemType, OrderExtra,
 } from "@/lib/database.types";
+
+/** Build the order's invoice PDF and store it at invoices/<order>.pdf (service
+ *  role; best-effort) so the "order priced" email can link/attach it (0066). */
+async function storeInvoice(svc: ReturnType<typeof createServiceClient>, order_id: string) {
+  const { data: order } = await svc.from("orders").select("*").eq("id", order_id).maybeSingle();
+  if (!order) return;
+  const o = order as Order;
+  const [{ data: items }, { data: extras }, { data: vendor }] = await Promise.all([
+    svc.from("order_items").select("*").eq("order_id", order_id).order("sub_code"),
+    svc.from("order_extras").select("*").eq("order_id", order_id),
+    svc.from("vendors").select("name").eq("id", o.vendor_id).maybeSingle(),
+  ]);
+  const its = (items ?? []) as OrderItem[];
+  const typeIds = [...new Set(its.map((i) => i.item_type_id))];
+  const { data: itemTypes } = typeIds.length
+    ? await svc.from("item_types").select("*").in("id", typeIds)
+    : { data: [] as ItemType[] };
+  const pdf = await buildInvoicePdf({
+    order: o, items: its, itemTypes: (itemTypes ?? []) as ItemType[],
+    extras: (extras ?? []) as OrderExtra[], vendorName: (vendor as { name?: string } | null)?.name ?? "laundriroom",
+  });
+  await svc.storage.from("invoices").upload(`${order_id}.pdf`, Buffer.from(pdf), {
+    contentType: "application/pdf", upsert: true,
+  });
+}
 
 /** Attendant checks in an item: creates an order_item (price snapshot + sub-code by trigger). */
 export async function checkInItem(formData: FormData) {
@@ -125,6 +152,7 @@ export async function confirmOrderTotal(order_id: string) {
   const svc = createServiceClient();
   const { error } = await svc.from("orders").update({ total_confirmed_at: new Date().toISOString() } as never).eq("id", order_id);
   if (error) return { error: error.message };
+  try { await storeInvoice(svc, order_id); } catch { /* invoice is best-effort; still notify */ }
   await notifyOrder("order_priced", order_id);
   revalidatePath(`/vendor/orders/${order_id}`);
   return { ok: true };

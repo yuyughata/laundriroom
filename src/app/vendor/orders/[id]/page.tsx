@@ -76,6 +76,10 @@ export default async function VendorOrderDetail({ params }: { params: { id: stri
       <div className="mt-5">
         <OrderContactCard contact={contact} orderCode={o.code} />
       </div>
+      {(items ?? []).length > 0 && (
+        <a href={`/api/invoices/${o.id}`} target="_blank" rel="noopener noreferrer"
+          className="btn-ghost mt-4 inline-flex text-sm">Download invoice (PDF)</a>
+      )}
       <OrderActivity rows={rows} />
     </VendorShell>
   );

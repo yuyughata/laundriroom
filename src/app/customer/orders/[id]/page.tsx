@@ -251,6 +251,10 @@ export default async function TrackOrder({
         <div className="my-2 border-t border-ink/10" />
         <Row label="Total" value={money(o.total)} strong />
         <Row label="Payment" value={isPaid ? "Paid" : o.payment_timing === "on_delivery" ? "On delivery" : "Online"} />
+        {its.length > 0 && (
+          <a href={`/api/invoices/${o.id}`} target="_blank" rel="noopener noreferrer"
+            className="btn-ghost mt-3 inline-flex text-sm">Download invoice (PDF)</a>
+        )}
       </section>
 
       {sts.length > 0 && (
