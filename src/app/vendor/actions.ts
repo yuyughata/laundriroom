@@ -8,9 +8,36 @@ import { notifyOrder } from "@/lib/notify";
 import { loadPricing, quoteDelivery } from "@/lib/deliveryPricing";
 import { geocode, addressText, mapsConfigured } from "@/lib/maps";
 import { parsePromoFields } from "@/lib/promoForm";
+import { buildInvoicePdf } from "@/lib/invoice";
 import type {
   ServiceType, StageKind, EntryMode, ReturnMode, DeliveredBy, PaymentTiming, ServiceTier, Turnaround,
+  Order, OrderItem, ItemType, OrderExtra,
 } from "@/lib/database.types";
+
+/** Build the order's invoice PDF and store it at invoices/<order>.pdf (service
+ *  role; best-effort) so the "order priced" email can link/attach it (0066). */
+async function storeInvoice(svc: ReturnType<typeof createServiceClient>, order_id: string) {
+  const { data: order } = await svc.from("orders").select("*").eq("id", order_id).maybeSingle();
+  if (!order) return;
+  const o = order as Order;
+  const [{ data: items }, { data: extras }, { data: vendor }] = await Promise.all([
+    svc.from("order_items").select("*").eq("order_id", order_id).order("sub_code"),
+    svc.from("order_extras").select("*").eq("order_id", order_id),
+    svc.from("vendors").select("name").eq("id", o.vendor_id).maybeSingle(),
+  ]);
+  const its = (items ?? []) as OrderItem[];
+  const typeIds = [...new Set(its.map((i) => i.item_type_id))];
+  const { data: itemTypes } = typeIds.length
+    ? await svc.from("item_types").select("*").in("id", typeIds)
+    : { data: [] as ItemType[] };
+  const pdf = await buildInvoicePdf({
+    order: o, items: its, itemTypes: (itemTypes ?? []) as ItemType[],
+    extras: (extras ?? []) as OrderExtra[], vendorName: (vendor as { name?: string } | null)?.name ?? "laundriroom",
+  });
+  await svc.storage.from("invoices").upload(`${order_id}.pdf`, Buffer.from(pdf), {
+    contentType: "application/pdf", upsert: true,
+  });
+}
 
 /** Attendant checks in an item: creates an order_item (price snapshot + sub-code by trigger). */
 export async function checkInItem(formData: FormData) {
@@ -53,6 +80,82 @@ function tagError(m: string): string | null {
   if (m.includes("TAG_IN_USE")) return `That tag is already on another item (${after("TAG_IN_USE")}). Use a free tag.`;
   if (m.includes("TAG_UNAVAILABLE")) return `That tag is marked ${after("TAG_UNAVAILABLE")}. Mark it found at Tags, or use another tag.`;
   return null;
+}
+
+// ─── Premium extras at check-in (0066) ──────────────────────────────────────
+// Staff apply a vendor extra to one item (item scope) or the whole order (order
+// scope); writing order_extras recomputes the total via trigger (0003). RLS
+// already restricts writes to the order's vendor staff; the vendor check gives
+// a clear message.
+type ExtraSnap = { extra_id: string; name: string; price: number; price_type: "fixed" | "percent"; percent: number };
+
+async function ownsOrder(supabase: ReturnType<typeof createClient>, order_id: string, vendorId: string) {
+  const { data } = await supabase.from("orders").select("vendor_id").eq("id", order_id).maybeSingle();
+  return !!data && (data as { vendor_id: string }).vendor_id === vendorId;
+}
+
+async function extraSnapshot(supabase: ReturnType<typeof createClient>, extra_id: string, vendorId: string): Promise<ExtraSnap | null> {
+  const { data } = await supabase.from("service_extras")
+    .select("id, name, price, price_type, percent, vendor_id, active").eq("id", extra_id).maybeSingle();
+  const e = data as { id: string; name: string; price: number; price_type?: string; percent?: number; vendor_id?: string | null; active?: boolean } | null;
+  if (!e || e.vendor_id !== vendorId || !e.active) return null;
+  const pct = e.price_type === "percent";
+  return { extra_id: e.id, name: e.name, price: pct ? 0 : Number(e.price), price_type: pct ? "percent" : "fixed", percent: pct ? Number(e.percent ?? 0) : 0 };
+}
+
+/** Attach an item-scope extra to one checked-in item. */
+export async function applyItemExtra(order_id: string, order_item_id: string, extra_id: string) {
+  const ctx = await getVendorContext();
+  const supabase = createClient();
+  if (!(await ownsOrder(supabase, order_id, ctx.vendorId))) return { error: "Wrong laundry." };
+  const snap = await extraSnapshot(supabase, extra_id, ctx.vendorId);
+  if (!snap) return { error: "That extra isn't available." };
+  const { error } = await supabase.from("order_extras").insert({ order_id, order_item_id, ...snap, scope: "item", applied: true } as never);
+  if (error) return { error: error.message };
+  revalidatePath(`/vendor/orders/${order_id}`);
+  return { ok: true };
+}
+
+/** Apply an order-scope extra to the whole order (once). */
+export async function applyOrderExtra(order_id: string, extra_id: string) {
+  const ctx = await getVendorContext();
+  const supabase = createClient();
+  if (!(await ownsOrder(supabase, order_id, ctx.vendorId))) return { error: "Wrong laundry." };
+  const snap = await extraSnapshot(supabase, extra_id, ctx.vendorId);
+  if (!snap) return { error: "That extra isn't available." };
+  const { error } = await supabase.from("order_extras").insert({ order_id, order_item_id: null, ...snap, scope: "order", applied: true } as never);
+  if (error) return { error: error.message };
+  revalidatePath(`/vendor/orders/${order_id}`);
+  return { ok: true };
+}
+
+/** Remove an applied extra (item or order scope). */
+export async function removeOrderExtra(order_id: string, order_extra_id: string) {
+  const ctx = await getVendorContext();
+  const supabase = createClient();
+  if (!(await ownsOrder(supabase, order_id, ctx.vendorId))) return { error: "Wrong laundry." };
+  const { error } = await supabase.from("order_extras").delete().eq("id", order_extra_id).eq("order_id", order_id);
+  if (error) return { error: error.message };
+  revalidatePath(`/vendor/orders/${order_id}`);
+  return { ok: true };
+}
+
+/**
+ * Confirm the total after check-in (0066): stamps total_confirmed_at and tells
+ * the customer the order is priced and ready to pay (order_priced). Stays
+ * editable — staff can change extras/items and confirm again.
+ */
+export async function confirmOrderTotal(order_id: string) {
+  const ctx = await getVendorContext();
+  const supabase = createClient();
+  if (!(await ownsOrder(supabase, order_id, ctx.vendorId))) return { error: "Wrong laundry." };
+  const svc = createServiceClient();
+  const { error } = await svc.from("orders").update({ total_confirmed_at: new Date().toISOString() } as never).eq("id", order_id);
+  if (error) return { error: error.message };
+  try { await storeInvoice(svc, order_id); } catch { /* invoice is best-effort; still notify */ }
+  await notifyOrder("order_priced", order_id);
+  revalidatePath(`/vendor/orders/${order_id}`);
+  return { ok: true };
 }
 
 /** Press a processing stage. */

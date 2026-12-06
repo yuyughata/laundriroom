@@ -126,6 +126,26 @@ promote an admin → deploy edge functions → wire Paystack).
   lucky discount still comes out of the vendor payout, a platform code's
   doesn't. Set in the shared `PromoDiscountFields` (tiered mode only); the
   winning customer sees a "🍀 Lucky win!" banner on their order page.
+- **Extras per-item / whole-order, applied at check-in (`0066`/`0067`):**
+  `service_extras.scope` ('item' = per garment, priced per item; 'order' = whole
+  order). The **customer picks desired extras on any order** at checkout (no
+  premium-tier gate) — stored on `order_extras` with `applied=false` and **not
+  charged**. **Staff apply and price them at check-in**: item-scope extras attach
+  to an item (`order_extras.order_item_id`, % = of that item's price), order-scope
+  apply once (% = of items subtotal). `recompute_order` counts only `applied`
+  rows. UI: Vendor → Items extras get an "applies to" selector (`ExtrasManager`);
+  the check-in workspace (`OrderWorkspace`) has a per-item extra picker, a
+  whole-order extras panel (showing the customer's requests), and a **Confirm
+  total** button (`confirmOrderTotal`) that stamps `orders.total_confirmed_at`
+  and fires `order_priced` to the customer (stays editable — can re-confirm).
+  Server actions: `applyItemExtra`/`applyOrderExtra`/`removeOrderExtra`/
+  `confirmOrderTotal` (`vendor/actions.ts`). **Invoice:** on-demand PDF at
+  `/api/invoices/[id]` (RLS-scoped; `src/lib/invoice.ts` via the shared
+  `buildReportPdf`), a "Download invoice" button on the customer + vendor order
+  pages, and the `order_priced` email links/attaches it (Confirm stores the PDF
+  to the existing private `invoices` bucket; `send-notification` signs
+  `invoice_url` and attaches it — redeploy the function to activate the designed
+  email; until then the plain template still sends with the order-page link).
 - **Who earns what (`0041`/`0042`):** `orders.commission_markup` is the rate
   added to item prices — the global commission on a normal order, 0 on an
   express order — set on insert by trigger and only changed by a turnaround

@@ -7,7 +7,7 @@ import { enabledServices, serviceLabels, type VendorServiceRow } from "@/lib/ven
 import { OrderWorkspace } from "./OrderWorkspace";
 import { OrderActivity, type ActivityRow } from "@/components/orders/OrderActivity";
 import { OrderContactCard, type OrderContact } from "@/components/orders/OrderContactCard";
-import type { Order, OrderItem, ItemType, PriceListRow, Payment, OrderExtra, RiderContact } from "@/lib/database.types";
+import type { Order, OrderItem, ItemType, PriceListRow, Payment, OrderExtra, RiderContact, ServiceExtra } from "@/lib/database.types";
 
 export default async function VendorOrderDetail({ params }: { params: { id: string } }) {
   const ctx = await getVendorContext();
@@ -17,7 +17,7 @@ export default async function VendorOrderDetail({ params }: { params: { id: stri
   if (!order || (order as Order).vendor_id !== ctx.vendorId) notFound();
   const o = order as Order;
 
-  const [{ data: items }, { data: itemTypes }, { data: prices }, { data: payments }, { data: contactRows }, { data: extras }, { data: activity }, { data: riders }, { data: stageRows }, { data: svcData }] =
+  const [{ data: items }, { data: itemTypes }, { data: prices }, { data: payments }, { data: contactRows }, { data: extras }, { data: activity }, { data: riders }, { data: stageRows }, { data: svcData }, { data: catalog }] =
     await Promise.all([
       supabase.from("order_items").select("*").eq("order_id", o.id).order("sub_code"),
       supabase.from("item_types").select("*").or(`is_global.eq.true,vendor_id.eq.${ctx.vendorId}`).eq("active", true).order("name"),
@@ -34,6 +34,7 @@ export default async function VendorOrderDetail({ params }: { params: { id: stri
         .order("last_used_at", { ascending: false, nullsFirst: false }).order("name").limit(300),
       supabase.from("stage_events").select("stage").eq("order_id", o.id),
       supabase.from("vendor_services").select("service, enabled, label").eq("vendor_id", ctx.vendorId),
+      supabase.from("service_extras").select("*").eq("vendor_id", ctx.vendorId).eq("active", true).order("name"),
     ]);
   const svcRows = (svcData ?? []) as VendorServiceRow[];
   const serviceOptions = enabledServices(svcRows);
@@ -63,6 +64,7 @@ export default async function VendorOrderDetail({ params }: { params: { id: stri
         paid={((payments ?? []) as Payment[]).some((p) => p.status === "succeeded")}
         customerName={contact?.full_name ?? "Customer"}
         extras={(extras ?? []) as OrderExtra[]}
+        catalog={(catalog ?? []) as ServiceExtra[]}
         branchName={ctx.branches.length > 1 || !ctx.branchId
           ? ctx.branches.find((b) => b.id === o.branch_id)?.name ?? null : null}
         checkedInBy={checkedInBy}
@@ -74,6 +76,10 @@ export default async function VendorOrderDetail({ params }: { params: { id: stri
       <div className="mt-5">
         <OrderContactCard contact={contact} orderCode={o.code} />
       </div>
+      {(items ?? []).length > 0 && (
+        <a href={`/api/invoices/${o.id}`} target="_blank" rel="noopener noreferrer"
+          className="btn-ghost mt-4 inline-flex text-sm">Download invoice (PDF)</a>
+      )}
       <OrderActivity rows={rows} />
     </VendorShell>
   );

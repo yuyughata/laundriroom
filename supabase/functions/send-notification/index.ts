@@ -117,7 +117,10 @@ Deno.serve(async (req: Request) => {
       try {
         if (channel === "email" && EMAIL_TEMPLATES[event]) {
           const { subject, html, text } = EMAIL_TEMPLATES[event](vars);
-          await sendEmail(address, subject, html, text, integ);
+          const attachments = event === "order_priced" && vars.invoice_url
+            ? [{ filename: `invoice-${vars.order_code ?? "order"}.pdf`, path: String(vars.invoice_url) }]
+            : undefined;
+          await sendEmail(address, subject, html, text, integ, attachments);
         } else {
           const body = render(tpl?.body ?? "{{order_code}}", vars);
           await dispatch(channel, address, tpl?.subject ?? "laundriroom", body, integ);
@@ -245,10 +248,18 @@ async function orderVars(db: any, orderId: string, site: string): Promise<Record
       .eq("vendor_id", ob.branch.vendor_id).eq("active", true);
     if ((count ?? 0) > 1) branchLine = [ob.branch.name, ob.branch.address_line || ob.branch.area].filter(Boolean).join(" · ");
   }
+  // Invoice (0066): a signed link to the stored PDF, if present. Also attached
+  // to the order_priced email.
+  let invoice_url = "";
+  try {
+    const { data: signed } = await db.storage.from("invoices").createSignedUrl(`${o.id}.pdf`, 60 * 60 * 24 * 7);
+    if (signed?.signedUrl) invoice_url = signed.signedUrl;
+  } catch { /* no invoice stored yet */ }
   const cap = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
   return {
     order_code: o.code,
     total: String(o.total),
+    invoice_url,
     vendor_name: o.vendor?.name ?? "",
     customer_name: o.customer?.full_name ?? "",
     customer_email: o.customer?.email ?? "",
@@ -334,13 +345,15 @@ export function toPhoneNumber(raw: string | null): string | null {
 
 // ─── Channel adapters ───────────────────────────────────────────────────────
 /** Send a designed HTML email (with a plain-text part) via Resend. */
-async function sendEmail(to: string, subject: string, html: string, text: string, integ: any) {
+async function sendEmail(to: string, subject: string, html: string, text: string, integ: any, attachments?: { filename: string; path: string }[]) {
   const key = integ.key;
   if (!key) throw new Error("Resend API key missing: add it on Admin → Integrations");
+  const payload: Record<string, unknown> = { from: integ.config?.from ?? "laundriroom <notifications@laundriroom.example>", to, subject, html, text };
+  if (attachments?.length) payload.attachments = attachments;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: integ.config?.from ?? "laundriroom <notifications@laundriroom.example>", to, subject, html, text }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await res.text());
 }

@@ -231,19 +231,22 @@ export async function createOrder(formData: FormData) {
   if (error) return { error: error.message };
   const orderId = (data as { id: string }).id;
 
-  // Snapshot chosen premium extras onto the order (premium tier only).
-  if (service_tier === "premium" && extraIds.length > 0) {
+  // Snapshot the customer's requested premium extras (0066). Any order can
+  // request them; nothing is charged yet — staff apply and price them at
+  // check-in (applied = false until then).
+  if (extraIds.length > 0) {
     const { data: extras } = await supabase
-      .from("service_extras").select("id, name, price, price_type, percent")
+      .from("service_extras").select("id, name, price, price_type, percent, scope")
       .in("id", extraIds).eq("active", true).eq("vendor_id", vendor_id);
     const rows = (extras ?? []).map((e) => {
       const pct = (e as { price_type?: string }).price_type === "percent";
       return {
         order_id: orderId, extra_id: e.id, name: e.name,
-        // Percentage extras are resolved to a ₦ amount at check-in by the DB.
-        price: pct ? 0 : e.price,
+        price: 0,                                   // priced at check-in when applied
         price_type: pct ? "percent" : "fixed",
         percent: pct ? (e as { percent?: number }).percent ?? 0 : 0,
+        scope: (e as { scope?: string }).scope === "item" ? "item" : "order",
+        applied: false,                             // customer requested; staff apply at check-in
       };
     });
     if (rows.length > 0) await supabase.from("order_extras").insert(rows as never);
