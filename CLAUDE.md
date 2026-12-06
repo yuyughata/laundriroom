@@ -126,19 +126,21 @@ promote an admin → deploy edge functions → wire Paystack).
   lucky discount still comes out of the vendor payout, a platform code's
   doesn't. Set in the shared `PromoDiscountFields` (tiered mode only); the
   winning customer sees a "🍀 Lucky win!" banner on their order page.
-- **Extras per-item / whole-order, applied at check-in (`0066`/`0067`):**
-  `service_extras.scope` ('item' = per garment, priced per item; 'order' = whole
-  order). The **customer picks desired extras on any order** at checkout (no
-  premium-tier gate) — stored on `order_extras` with `applied=false` and **not
-  charged**. **Staff apply and price them at check-in**: item-scope extras attach
-  to an item (`order_extras.order_item_id`, % = of that item's price), order-scope
-  apply once (% = of items subtotal). `recompute_order` counts only `applied`
-  rows. UI: Vendor → Items extras get an "applies to" selector (`ExtrasManager`);
-  the check-in workspace (`OrderWorkspace`) has a per-item extra picker, a
-  whole-order extras panel (showing the customer's requests), and a **Confirm
-  total** button (`confirmOrderTotal`) that stamps `orders.total_confirmed_at`
-  and fires `order_priced` to the customer (stays editable — can re-confirm).
-  Server actions: `applyItemExtra`/`applyOrderExtra`/`removeOrderExtra`/
+- **Premium extras, applied per garment at check-in (`0066`/`0067`):** extras
+  are **always per-item** (no vendor-side scope toggle — `service_extras.scope`
+  is kept but always written `'item'`). The **customer picks desired extras on
+  any order** at checkout (no premium-tier gate) — stored on `order_extras` with
+  `applied=false` and **not charged**. **Staff apply and price them at
+  check-in**: add an extra to one garment, or **"Apply to all items"** (one row
+  per item, dedup-guarded). `order_extras.order_item_id` is the garment; a % is
+  of that item's price. `recompute_order` counts only `applied` rows (the
+  whole-order percent branch stays for older rows but nothing creates them now).
+  UI: Vendor → Items (`ExtrasManager`, just name + price); the check-in workspace
+  (`OrderWorkspace`) has a per-item extra picker on each item + an "Apply to all
+  items" panel that also shows the customer's requests, and a **Confirm total**
+  button (`confirmOrderTotal`) that stamps `orders.total_confirmed_at` and fires
+  `order_priced` to the customer (stays editable — can re-confirm). Server
+  actions: `applyItemExtra`/`applyExtraToAllItems`/`removeOrderExtra`/
   `confirmOrderTotal` (`vendor/actions.ts`). **Invoice:** on-demand PDF at
   `/api/invoices/[id]` (RLS-scoped; `src/lib/invoice.ts` via the shared
   `buildReportPdf`), a "Download invoice" button on the customer + vendor order

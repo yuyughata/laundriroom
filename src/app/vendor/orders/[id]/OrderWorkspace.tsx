@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { checkInItem, pressStage, confirmHandover, markOutForDelivery, rescheduleDelivery, confirmPickup, logDispatch,
-  applyItemExtra, applyOrderExtra, removeOrderExtra, confirmOrderTotal } from "../../actions";
+  applyItemExtra, applyExtraToAllItems, removeOrderExtra, confirmOrderTotal } from "../../actions";
 import { RiderPicker } from "@/components/riders/RiderPicker";
 import { createClient as createBrowser } from "@/lib/supabase/client";
 import { QrScanner } from "@/components/ui/QrScanner";
@@ -65,11 +65,8 @@ export function OrderWorkspace({
   const nextStageIndex = 0; // processing stages are free-press in this build
   const isDelivery = order.return_mode === "delivery";
 
-  // Premium extras (0066): split catalog by scope; applied rows per item / order; customer requests.
-  const itemCatalog = catalog.filter((e) => e.scope === "item");
-  const orderCatalog = catalog.filter((e) => e.scope !== "item");
+  // Premium extras (0066): all are per-garment; staff add to one item or to all.
   const itemExtrasOf = (itemId: string) => extras.filter((e) => e.applied !== false && e.order_item_id === itemId);
-  const orderExtrasApplied = extras.filter((e) => e.applied !== false && !e.order_item_id);
   const requestedExtras = extras.filter((e) => e.applied === false);
   const extraRate = (e: Pick<ServiceExtra | OrderExtra, "price_type" | "percent" | "price">) =>
     e.price_type === "percent" ? `+${Number(e.percent ?? 0)}%` : `+${money(Number(e.price))}`;
@@ -168,9 +165,9 @@ export function OrderWorkspace({
                       )}
                     </div>
                   </div>
-                  {itemCatalog.length > 0 && canCheckIn && (
+                  {(catalog.length > 0 || itemExtrasOf(it.id).length > 0) && canCheckIn && (
                     <ItemExtras orderId={order.id} itemId={it.id} applied={itemExtrasOf(it.id)}
-                      catalog={itemCatalog} rate={extraRate} />
+                      catalog={catalog} rate={extraRate} />
                   )}
                 </div>
               );
@@ -342,10 +339,10 @@ export function OrderWorkspace({
             </div>
           )}
 
-          {/* Premium extras: whole-order toggles + what the customer asked for (0066) */}
-          {(orderCatalog.length > 0 || orderExtrasApplied.length > 0 || requestedExtras.length > 0) && (
-            <OrderExtrasPanel orderId={order.id} catalog={orderCatalog} applied={orderExtrasApplied}
-              requested={requestedExtras} canEdit={canCheckIn} rate={extraRate} />
+          {/* Premium extras: apply one to every item at once + the customer's requests (0066) */}
+          {canCheckIn && (catalog.length > 0 || requestedExtras.length > 0) && (
+            <ApplyAllPanel orderId={order.id} catalog={catalog} requested={requestedExtras}
+              hasItems={items.length > 0} rate={extraRate} />
           )}
 
           <div className="card p-4">
@@ -426,9 +423,9 @@ function ItemExtras({ orderId, itemId, applied, catalog, rate }: {
   );
 }
 
-/** Whole-order extras: applied list + a picker, with what the customer requested. */
-function OrderExtrasPanel({ orderId, catalog, applied, requested, canEdit, rate }: {
-  orderId: string; catalog: ServiceExtra[]; applied: OrderExtra[]; requested: OrderExtra[]; canEdit: boolean; rate: RateFn;
+/** Premium extras: what the customer requested + apply one extra to every item at once. */
+function ApplyAllPanel({ orderId, catalog, requested, hasItems, rate }: {
+  orderId: string; catalog: ServiceExtra[]; requested: OrderExtra[]; hasItems: boolean; rate: RateFn;
 }) {
   const [pending, start] = useTransition();
   const [sel, setSel] = useState("");
@@ -439,34 +436,27 @@ function OrderExtrasPanel({ orderId, catalog, applied, requested, canEdit, rate 
   };
   return (
     <div className="card p-4">
-      <p className="label">Premium extras (whole order)</p>
+      <p className="label">Premium extras</p>
       {requested.length > 0 && (
         <p className="mb-2 rounded-card bg-champagne/10 px-3 py-2 text-xs text-ink">
-          🧺 Customer asked for: {requested.map((e) => e.name).join(", ")}. Apply the ones you&apos;re doing (per item on the left, or to the whole order here).
+          🧺 Customer asked for: {requested.map((e) => e.name).join(", ")}. Add the ones you&apos;re doing to each item on the left, or to every item at once below.
         </p>
       )}
-      <div className="space-y-1">
-        {applied.length === 0 && <p className="text-xs text-slate">None applied to the whole order yet.</p>}
-        {applied.map((e) => (
-          <div key={e.id} className="flex items-center justify-between text-sm">
-            <span className="text-ink">{e.name}{e.price_type === "percent" ? ` (${Number(e.percent ?? 0)}%)` : ""}</span>
-            <span className="flex items-center gap-3">
-              <span className="text-ink">{money(Number(e.price))}</span>
-              {canEdit && <button type="button" className="text-xs text-danger" disabled={pending}
-                onClick={() => act(() => removeOrderExtra(orderId, e.id))}>Remove</button>}
-            </span>
+      {catalog.length > 0 ? (
+        <>
+          <p className="text-xs text-slate">Apply an extra to <strong>every</strong> checked-in garment (priced per item):</p>
+          <div className="mt-1 flex items-center gap-2">
+            <select className="field h-8 py-1 text-xs" value={sel} onChange={(e) => setSel(e.target.value)} aria-label="Apply extra to all items">
+              <option value="">+ Apply to all items…</option>
+              {catalog.map((e) => <option key={e.id} value={e.id}>{e.name} ({rate(e)})</option>)}
+            </select>
+            <button type="button" className="btn-ghost px-3 py-1 text-xs" disabled={pending || !sel || !hasItems}
+              onClick={() => { const id = sel; act(() => applyExtraToAllItems(orderId, id), () => setSel("")); }}>Apply to all</button>
           </div>
-        ))}
-      </div>
-      {canEdit && catalog.length > 0 && (
-        <div className="mt-2 flex items-center gap-2">
-          <select className="field h-8 py-1 text-xs" value={sel} onChange={(e) => setSel(e.target.value)} aria-label="Apply extra to whole order">
-            <option value="">+ Apply to whole order…</option>
-            {catalog.map((e) => <option key={e.id} value={e.id}>{e.name} ({rate(e)})</option>)}
-          </select>
-          <button type="button" className="btn-ghost px-3 py-1 text-xs" disabled={pending || !sel}
-            onClick={() => { const id = sel; act(() => applyOrderExtra(orderId, id), () => setSel("")); }}>Apply</button>
-        </div>
+          {!hasItems && <p className="mt-1 text-[11px] text-slate">Check in items first.</p>}
+        </>
+      ) : (
+        <p className="text-xs text-slate">No premium extras set up yet.</p>
       )}
       {err && <p className="mt-1 text-xs text-danger">{err}</p>}
     </div>
