@@ -1,24 +1,27 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { checkInItem, pressStage, confirmHandover, markOutForDelivery, rescheduleDelivery, confirmPickup, logDispatch } from "../../actions";
+import { checkInItem, pressStage, confirmHandover, markOutForDelivery, rescheduleDelivery, confirmPickup, logDispatch,
+  applyItemExtra, applyOrderExtra, removeOrderExtra, confirmOrderTotal } from "../../actions";
 import { RiderPicker } from "@/components/riders/RiderPicker";
 import { createClient as createBrowser } from "@/lib/supabase/client";
 import { QrScanner } from "@/components/ui/QrScanner";
 import { customerPrice } from "@/lib/pricing";
 import { money, SERVICE_LABEL, STATUS_LABEL, PROCESSING_STAGES, STAGE_LABEL, TIER_LABEL } from "@/lib/format";
 import type {
-  Order, OrderItem, ItemType, PriceListRow, ServiceType, StageKind, OrderExtra, RiderContact,
+  Order, OrderItem, ItemType, PriceListRow, ServiceType, StageKind, OrderExtra, RiderContact, ServiceExtra,
 } from "@/lib/database.types";
 
 const SERVICES: ServiceType[] = ["wash_and_fold", "dry_clean", "press_only"];
 
 export function OrderWorkspace({
-  order, items, itemTypes, prices, paid, customerName, extras, branchName, checkedInBy = {}, showEarnings = false, riders = [], doneStages = [],
+  order, items, itemTypes, prices, paid, customerName, extras, catalog = [], branchName, checkedInBy = {}, showEarnings = false, riders = [], doneStages = [],
   serviceOptions = SERVICES, svcLabels = SERVICE_LABEL,
 }: {
   order: Order; items: OrderItem[]; itemTypes: ItemType[];
   prices: PriceListRow[]; paid: boolean; customerName: string; extras: OrderExtra[];
+  /** The vendor's active premium extras, to apply at check-in (0066). */
+  catalog?: ServiceExtra[];
   /** Services this vendor offers + their labels (0061). */
   serviceOptions?: ServiceType[]; svcLabels?: Record<ServiceType, string>;
   /** Shown for business-wide staff of a multi-branch business. */
@@ -61,6 +64,15 @@ export function OrderWorkspace({
   const canCheckIn = ["awaiting_dropoff", "pickup_requested", "checked_in", "processing"].includes(order.status);
   const nextStageIndex = 0; // processing stages are free-press in this build
   const isDelivery = order.return_mode === "delivery";
+
+  // Premium extras (0066): split catalog by scope; applied rows per item / order; customer requests.
+  const itemCatalog = catalog.filter((e) => e.scope === "item");
+  const orderCatalog = catalog.filter((e) => e.scope !== "item");
+  const itemExtrasOf = (itemId: string) => extras.filter((e) => e.applied !== false && e.order_item_id === itemId);
+  const orderExtrasApplied = extras.filter((e) => e.applied !== false && !e.order_item_id);
+  const requestedExtras = extras.filter((e) => e.applied === false);
+  const extraRate = (e: Pick<ServiceExtra | OrderExtra, "price_type" | "percent" | "price">) =>
+    e.price_type === "percent" ? `+${Number(e.percent ?? 0)}%` : `+${money(Number(e.price))}`;
 
   function run(fn: () => Promise<{ error?: string } | void>, onOk?: () => void) {
     setErr(null);
@@ -137,23 +149,29 @@ export function OrderWorkspace({
             {items.map((it) => {
               const t = itemTypes.find((x) => x.id === it.item_type_id);
               return (
-                <div key={it.id} className="card flex items-center justify-between p-3">
-                  <div>
-                    <p className="text-sm font-medium text-ink">{it.sub_code} · {t?.name ?? "Item"}</p>
-                    <p className="text-xs text-slate">
-                      {svcLabels[it.service]}{it.tag_code ? ` · tag ${it.tag_code}` : " · no tag"}
-                      {checkedInBy[it.sub_code] ? ` · checked in by ${checkedInBy[it.sub_code]}` : ""}
-                    </p>
-                    {it.customer_comment && <p className="text-xs text-slate">“{it.customer_comment}”</p>}
-                    {it.condition_notes && <p className="text-xs text-warn">Condition: {it.condition_notes}</p>}
-                    {it.photos?.length > 0 && <p className="text-xs text-slate">📷 {it.photos.length} photo{it.photos.length === 1 ? "" : "s"}</p>}
+                <div key={it.id} className="card p-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-ink">{it.sub_code} · {t?.name ?? "Item"}</p>
+                      <p className="text-xs text-slate">
+                        {svcLabels[it.service]}{it.tag_code ? ` · tag ${it.tag_code}` : " · no tag"}
+                        {checkedInBy[it.sub_code] ? ` · checked in by ${checkedInBy[it.sub_code]}` : ""}
+                      </p>
+                      {it.customer_comment && <p className="text-xs text-slate">“{it.customer_comment}”</p>}
+                      {it.condition_notes && <p className="text-xs text-warn">Condition: {it.condition_notes}</p>}
+                      {it.photos?.length > 0 && <p className="text-xs text-slate">📷 {it.photos.length} photo{it.photos.length === 1 ? "" : "s"}</p>}
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm text-ink">{money(it.price_at_checkin)}</p>
+                      {markup != null && it.customer_price != null && Number(it.customer_price) !== Number(it.price_at_checkin) && (
+                        <p className="text-xs text-slate">customer pays {money(it.customer_price)}</p>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm text-ink">{money(it.price_at_checkin)}</p>
-                    {markup != null && it.customer_price != null && Number(it.customer_price) !== Number(it.price_at_checkin) && (
-                      <p className="text-xs text-slate">customer pays {money(it.customer_price)}</p>
-                    )}
-                  </div>
+                  {itemCatalog.length > 0 && canCheckIn && (
+                    <ItemExtras orderId={order.id} itemId={it.id} applied={itemExtrasOf(it.id)}
+                      catalog={itemCatalog} rate={extraRate} />
+                  )}
                 </div>
               );
             })}
@@ -324,18 +342,10 @@ export function OrderWorkspace({
             </div>
           )}
 
-          {extras.length > 0 && (
-            <div className="card p-4">
-              <p className="label">Premium extras</p>
-              <div className="space-y-1">
-                {extras.map((e) => (
-                  <div key={e.id} className="flex items-center justify-between text-sm">
-                    <span className="text-slate">{e.name}</span>
-                    <span className="text-ink">{money(e.price)}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+          {/* Premium extras: whole-order toggles + what the customer asked for (0066) */}
+          {(orderCatalog.length > 0 || orderExtrasApplied.length > 0 || requestedExtras.length > 0) && (
+            <OrderExtrasPanel orderId={order.id} catalog={orderCatalog} applied={orderExtrasApplied}
+              requested={requestedExtras} canEdit={canCheckIn} rate={extraRate} />
           )}
 
           <div className="card p-4">
@@ -353,6 +363,9 @@ export function OrderWorkspace({
             <div className="my-2 border-t border-ink/10" />
             <Row label="Total" value={money(order.total)} strong />
             <Row label="Payment" value={paid ? "Paid" : order.payment_timing === "on_delivery" ? "On delivery" : "Online — pending"} />
+            {items.length > 0 && !paid && (
+              <ConfirmTotalBar orderId={order.id} confirmedAt={order.total_confirmed_at ?? null} />
+            )}
             {showEarnings && markup != null && (
               <>
                 <div className="my-2 border-t border-ink/10" />
@@ -371,6 +384,116 @@ export function OrderWorkspace({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+type RateFn = (e: { price_type?: "fixed" | "percent"; percent?: number; price: number }) => string;
+
+/** Per-item extras: chips for applied extras + a picker to add an item-scope extra. */
+function ItemExtras({ orderId, itemId, applied, catalog, rate }: {
+  orderId: string; itemId: string; applied: OrderExtra[]; catalog: ServiceExtra[]; rate: RateFn;
+}) {
+  const [pending, start] = useTransition();
+  const [sel, setSel] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const act = (fn: () => Promise<{ error?: string } | void>, after?: () => void) => {
+    setErr(null);
+    start(async () => { const r = await fn(); if (r && "error" in r && r.error) setErr(r.error); else after?.(); });
+  };
+  return (
+    <div className="mt-2 border-t border-ink/5 pt-2">
+      <div className="flex flex-wrap items-center gap-1">
+        {applied.map((e) => (
+          <span key={e.id} className="inline-flex items-center gap-1 rounded-pill bg-champagne/20 px-2 py-0.5 text-[11px] text-ink">
+            {e.name} {rate(e)}
+            <button type="button" aria-label={`Remove ${e.name}`} className="text-slate hover:text-danger" disabled={pending}
+              onClick={() => act(() => removeOrderExtra(orderId, e.id))}>×</button>
+          </span>
+        ))}
+        {applied.length === 0 && <span className="text-[11px] text-slate">No extras on this item</span>}
+      </div>
+      <div className="mt-1 flex items-center gap-2">
+        <select className="field h-8 py-1 text-xs" value={sel} onChange={(e) => setSel(e.target.value)} aria-label="Add extra to item">
+          <option value="">+ Add extra to this item…</option>
+          {catalog.map((e) => <option key={e.id} value={e.id}>{e.name} ({rate(e)})</option>)}
+        </select>
+        <button type="button" className="btn-ghost px-3 py-1 text-xs" disabled={pending || !sel}
+          onClick={() => { const id = sel; act(() => applyItemExtra(orderId, itemId, id), () => setSel("")); }}>Add</button>
+      </div>
+      {err && <p className="mt-1 text-[11px] text-danger">{err}</p>}
+    </div>
+  );
+}
+
+/** Whole-order extras: applied list + a picker, with what the customer requested. */
+function OrderExtrasPanel({ orderId, catalog, applied, requested, canEdit, rate }: {
+  orderId: string; catalog: ServiceExtra[]; applied: OrderExtra[]; requested: OrderExtra[]; canEdit: boolean; rate: RateFn;
+}) {
+  const [pending, start] = useTransition();
+  const [sel, setSel] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const act = (fn: () => Promise<{ error?: string } | void>, after?: () => void) => {
+    setErr(null);
+    start(async () => { const r = await fn(); if (r && "error" in r && r.error) setErr(r.error); else after?.(); });
+  };
+  return (
+    <div className="card p-4">
+      <p className="label">Premium extras (whole order)</p>
+      {requested.length > 0 && (
+        <p className="mb-2 rounded-card bg-champagne/10 px-3 py-2 text-xs text-ink">
+          🧺 Customer asked for: {requested.map((e) => e.name).join(", ")}. Apply the ones you&apos;re doing (per item on the left, or to the whole order here).
+        </p>
+      )}
+      <div className="space-y-1">
+        {applied.length === 0 && <p className="text-xs text-slate">None applied to the whole order yet.</p>}
+        {applied.map((e) => (
+          <div key={e.id} className="flex items-center justify-between text-sm">
+            <span className="text-ink">{e.name}{e.price_type === "percent" ? ` (${Number(e.percent ?? 0)}%)` : ""}</span>
+            <span className="flex items-center gap-3">
+              <span className="text-ink">{money(Number(e.price))}</span>
+              {canEdit && <button type="button" className="text-xs text-danger" disabled={pending}
+                onClick={() => act(() => removeOrderExtra(orderId, e.id))}>Remove</button>}
+            </span>
+          </div>
+        ))}
+      </div>
+      {canEdit && catalog.length > 0 && (
+        <div className="mt-2 flex items-center gap-2">
+          <select className="field h-8 py-1 text-xs" value={sel} onChange={(e) => setSel(e.target.value)} aria-label="Apply extra to whole order">
+            <option value="">+ Apply to whole order…</option>
+            {catalog.map((e) => <option key={e.id} value={e.id}>{e.name} ({rate(e)})</option>)}
+          </select>
+          <button type="button" className="btn-ghost px-3 py-1 text-xs" disabled={pending || !sel}
+            onClick={() => { const id = sel; act(() => applyOrderExtra(orderId, id), () => setSel("")); }}>Apply</button>
+        </div>
+      )}
+      {err && <p className="mt-1 text-xs text-danger">{err}</p>}
+    </div>
+  );
+}
+
+/** Confirm the total after check-in and notify the customer (stays editable). */
+function ConfirmTotalBar({ orderId, confirmedAt }: { orderId: string; confirmedAt: string | null }) {
+  const [pending, start] = useTransition();
+  const [err, setErr] = useState<string | null>(null);
+  const [okMsg, setOkMsg] = useState(false);
+  return (
+    <div className="mt-3 border-t border-ink/10 pt-3">
+      <button className="btn-primary w-full text-sm" disabled={pending}
+        onClick={() => { setErr(null); setOkMsg(false); start(async () => {
+          const r = await confirmOrderTotal(orderId);
+          if (r && "error" in r && r.error) setErr(r.error); else setOkMsg(true);
+        }); }}>
+        {pending ? "Confirming…" : confirmedAt ? "Re-confirm total & notify customer" : "Confirm total & notify customer"}
+      </button>
+      <p className="mt-1 text-xs text-slate">
+        {confirmedAt
+          ? "Confirmed — the customer was told to review and pay. You can still edit and re-confirm."
+          : "Sends the total to the customer with a pay button and invoice. You can still edit afterwards and confirm again."}
+      </p>
+      {okMsg && <p className="mt-1 text-xs text-teal">Total confirmed — the customer has been notified.</p>}
+      {err && <p className="mt-1 text-xs text-danger">{err}</p>}
     </div>
   );
 }

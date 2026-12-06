@@ -153,13 +153,9 @@ export function OrderForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pricedByDistance, needsAddress, vendor?.id, branch?.id, addrKey]);
 
-  const extrasTotal = tier === "premium"
-    ? vendorExtras.filter((e) => chosenExtras.includes(e.id) && e.price_type !== "percent").reduce((s, e) => s + Number(e.price), 0)
-    : 0;
-  // Percentage extras are resolved to ₦ after check-in, so show them as a rate.
-  const percentExtras = tier === "premium"
-    ? vendorExtras.filter((e) => chosenExtras.includes(e.id) && e.price_type === "percent")
-    : [];
+  // Premium extras are requested here but applied and priced by staff after
+  // check-in (0066), so they don't change this estimate.
+  const chosenExtraObjs = vendorExtras.filter((e) => chosenExtras.includes(e.id));
   const vendorOpen = branch?.openNow ?? false;
 
   function toggleExtra(id: string) {
@@ -187,7 +183,7 @@ export function OrderForm({
       <input type="hidden" name="vendor_id" value={vendorId} />
       {branch?.id && <input type="hidden" name="branch_id" value={branch.id} />}
       {viaLink && <input type="hidden" name="via_vendor_link" value="1" />}
-      {tier === "premium" && chosenExtras.map((id) => <input key={id} type="hidden" name="extras" value={id} />)}
+      {!washDryMode && chosenExtras.map((id) => <input key={id} type="hidden" name="extras" value={id} />)}
 
       <section>
         <p className="label">{showAll ? "Choose a laundry" : "Your laundry"}</p>
@@ -318,10 +314,11 @@ export function OrderForm({
       </section>
       )}
 
-      {/* Premium extras */}
-      {!washDryMode && tier === "premium" && (
+      {/* Premium extras — requested now, applied & priced by staff at check-in (0066) */}
+      {!washDryMode && vendorExtras.length > 0 && (
         <section>
-          <p className="label">Premium extras</p>
+          <p className="label">Premium extras <span className="font-normal text-slate">(optional)</span></p>
+          <p className="mb-2 text-xs text-slate">Pick any you&apos;d like. The laundry applies and prices them when they check your items in, so they&apos;re not in the estimate below.</p>
           {vendorExtras.length === 0 ? (
             <p className="text-xs text-slate">No extras available yet.</p>
           ) : (
@@ -334,6 +331,7 @@ export function OrderForm({
                     <div>
                       <p className="text-sm font-medium text-ink">{e.name}</p>
                       {e.description && <p className="text-xs text-slate">{e.description}</p>}
+                      <p className="text-[11px] text-slate">{e.scope === "item" ? "Per item" : "Whole order"}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-ink">
@@ -454,15 +452,14 @@ export function OrderForm({
                 : "Priced by distance"} />
           )}
           {needsAddress && pricedByDistance && quote?.note && <p className="text-xs text-slate">{quote.note}</p>}
-          {!washDryMode && extrasTotal > 0 && <Line label="Premium extras" value={money(extrasTotal)} />}
-          {!washDryMode && percentExtras.map((e) => (
-            <Line key={e.id} label={e.name} value={`+${Number(e.percent ?? 0)}% of items`} />
-          ))}
+          {!washDryMode && chosenExtraObjs.length > 0 && (
+            <Line label={`Premium extras (${chosenExtraObjs.length})`} value="Added at check-in" />
+          )}
         </div>
         <p className="mt-2 text-xs text-slate">
           {washDryMode
             ? "A flat rate for washing and drying only — no pressing or folding. Delivery or pickup, if chosen, is added."
-            : "Item prices are added when staff check in your laundry. You'll see the full total before you pay."}
+            : "Item prices and any premium extras are added when staff check in your laundry. You'll see the full total before you pay."}
         </p>
       </div>
 

@@ -67,7 +67,7 @@ export async function notifyTicket(event: "ticket_opened" | "ticket_message" | "
  * itself, so only the id is sent.
  */
 export async function notifyOrder(
-  event: "order_placed" | "order_confirmed" | "review_low", orderId: string,
+  event: "order_placed" | "order_confirmed" | "review_low" | "order_priced", orderId: string,
   opts: { skip?: ("admin" | "vendor" | "customer")[] } = {},
 ) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

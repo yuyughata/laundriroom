@@ -30,12 +30,14 @@ async function managerVendorId(): Promise<{ vendorId: string } | { error: string
 type ExtraFields = {
   name: string; description: string | null;
   price_type: "fixed" | "percent"; price: number; percent: number;
+  scope: "item" | "order";
 };
 
 function readExtra(fd: FormData): { error: string } | { fields: ExtraFields } {
   const name = String(fd.get("name") || "").trim();
   const description = String(fd.get("description") || "").trim() || null;
   const priceType = String(fd.get("price_type") || "fixed") === "percent" ? "percent" : "fixed";
+  const scope = String(fd.get("scope") || "order") === "item" ? "item" : "order";
   const percent = Math.max(0, Math.min(100, Number(fd.get("percent") || 0)));
   const price = Math.max(0, Number(fd.get("price") || 0));
   if (!name) return { error: "Enter a name." };
@@ -44,7 +46,7 @@ function readExtra(fd: FormData): { error: string } | { fields: ExtraFields } {
   if (priceType === "fixed" && !(price > 0)) return { error: "Enter a price greater than 0." };
   return {
     fields: {
-      name, description, price_type: priceType,
+      name, description, price_type: priceType, scope,
       price: priceType === "fixed" ? price : 0,
       percent: priceType === "percent" ? percent : 0,
     },

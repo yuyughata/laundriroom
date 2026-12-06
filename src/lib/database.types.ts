@@ -162,6 +162,8 @@ export type Order = {
   discount_tiers?: PromoTier[] | null;
   /** This order won the promo's "lucky Nth use" (0065): gets the top tier regardless of value. */
   lucky_win?: boolean;
+  /** When staff last confirmed the total after check-in (0066). */
+  total_confirmed_at?: string | null;
   pickup_address_id: string | null; notes: string | null;
   created_at: string; checked_in_at: string | null; ready_at: string | null;
   completed_at: string | null; closed_at: string | null;
@@ -227,11 +229,19 @@ export type ServiceExtra = {
   price_type?: "fixed" | "percent"; percent?: number;
   /** Owning vendor (0060); NULL = retired legacy global. */
   vendor_id?: string | null;
+  /** 'item' = per garment (priced per item); 'order' = whole order (0066). */
+  scope?: "item" | "order";
 };
 export type OrderExtra = {
   id: string; order_id: string; extra_id: string | null;
   name: string; price: number; created_at: string;
   price_type?: "fixed" | "percent"; percent?: number;
+  /** Item this extra is attached to; NULL = whole-order (0066). */
+  order_item_id?: string | null;
+  /** Snapshot of the extra's scope (0066). */
+  scope?: "item" | "order";
+  /** false = customer-requested, not charged until staff apply it at check-in (0066). */
+  applied?: boolean;
 };
 /** Per-vendor service settings (0061): which services offered + custom label. */
 export type VendorService = {
