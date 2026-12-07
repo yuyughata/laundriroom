@@ -112,6 +112,8 @@ export type Vendor = {
   kyc_verified: boolean; terms_accepted_at: string | null;
   /** Opt-in: offer the flat-rate "wash & dry only" bulk service (0049). */
   offers_wash_dry: boolean;
+  /** Vendor's own express surcharge rate (fraction); null = platform default (0068). */
+  express_pct: number | null;
   /** Shareable profile link name: /v/<slug> (auto-generated, admin-only to change). */
   slug: string;
   created_at: string; updated_at: string;

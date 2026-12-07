@@ -14,7 +14,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: { v
 
   const { data: vendors } = await supabase
     .from("vendors")
-    .select("id, slug, name, area, city, delivery, is_open, opens_at, closes_at, offers_wash_dry")
+    .select("id, slug, name, area, city, delivery, is_open, opens_at, closes_at, offers_wash_dry, express_pct")
     .eq("status", "verified")
     .order("name");
 
@@ -26,9 +26,10 @@ export default async function NewOrderPage({ searchParams }: { searchParams: { v
     user
       ? supabase.from("customer_addresses").select("*").eq("customer_id", user.id).order("is_default", { ascending: false }).order("created_at", { ascending: false })
       : Promise.resolve({ data: [] }),
-    supabase.from("platform_settings").select("wash_dry_price, wash_dry_min_items").eq("id", true).maybeSingle(),
+    supabase.from("platform_settings").select("wash_dry_price, wash_dry_min_items, express_pct").eq("id", true).maybeSingle(),
     supabase.from("vendor_plans").select("commission_rate").eq("is_default", true).limit(1).maybeSingle(),
   ]);
+  const platformExpress = Number((pset as { express_pct?: number } | null)?.express_pct ?? 0);
   const wdBase = Number((pset as { wash_dry_price?: number } | null)?.wash_dry_price ?? 0);
   const wdCommission = Number((planRow as { commission_rate?: number } | null)?.commission_rate ?? 0);
   const washDry = wdBase > 0
@@ -47,7 +48,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: { v
       .map((r) => [r.vendor_id, r])
   );
 
-  const list: OrderVendor[] = ((vendors ?? []) as Pick<Vendor, "id" | "slug" | "name" | "area" | "city" | "delivery" | "is_open" | "opens_at" | "closes_at" | "offers_wash_dry">[])
+  const list: OrderVendor[] = ((vendors ?? []) as Pick<Vendor, "id" | "slug" | "name" | "area" | "city" | "delivery" | "is_open" | "opens_at" | "closes_at" | "offers_wash_dry" | "express_pct">[])
     .map((v) => {
       const bs = branchesByVendor.get(v.id) ?? [];
       const branches = !branchErr
@@ -60,6 +61,7 @@ export default async function NewOrderPage({ searchParams }: { searchParams: { v
       return {
         id: v.id, slug: v.slug, name: v.name, area: v.area, city: v.city, delivery: v.delivery,
         offersWashDry: !!v.offers_wash_dry,
+        expressPct: v.express_pct == null ? platformExpress : Number(v.express_pct),
         branches,
         openNow: branches.some((b) => b.openNow),
         hours: hoursLabel(v.opens_at, v.closes_at),

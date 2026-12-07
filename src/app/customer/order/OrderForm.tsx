@@ -17,6 +17,8 @@ export type OrderVendor = {
   id: string; slug: string; name: string; area: string | null; city: string | null;
   delivery: string; openNow: boolean; hours: string;
   offersWashDry: boolean;
+  /** Effective express surcharge (fraction) for this laundry (own rate, else platform default). */
+  expressPct: number;
   rating: number; reviewCount: number;
   branches: OrderBranch[];
 };
@@ -359,7 +361,14 @@ export function OrderForm({
           </button>
           <button type="button" onClick={() => setSpeed("express")}
             className={`rounded-card border p-3 text-left ${speed === "express" ? "border-ink bg-ink text-ivory" : "border-ink/15 bg-white text-ink"}`}>
-            <p className="text-sm font-medium">Express</p>
+            <p className="text-sm font-medium">
+              Express
+              {vendor && vendor.expressPct > 0 && (
+                <span className={`ml-1 font-normal ${speed === "express" ? "text-ivory/70" : "text-slate"}`}>
+                  +{Math.round(vendor.expressPct * 1000) / 10}%
+                </span>
+              )}
+            </p>
             <p className={`text-xs ${speed === "express" ? "text-ivory/70" : "text-slate"}`}>Faster, priority handling</p>
           </button>
         </div>
