@@ -13,6 +13,8 @@ share the √2 aspect ratio, so it fills the page edge-to-edge with no crop).
 
 ## What's on them
 
+- A soft **ink gradient fades down from the top edge** (mirroring the bottom)
+  so the white logo and the pill read clearly over the photo.
 - **"PARTNERED WITH ____"** pill, top-right — a **blank white write-in box**.
   Hand-write (or stamp) the partner shop's name on the printed poster.
 - **"Scan to enter"** QR, bottom-left.
