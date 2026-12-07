@@ -6,6 +6,7 @@ import { NewRequestForm, RequestRow } from "../requests/RequestsClient";
 import { ItemsManager, NewItemForm, type ManagedItem } from "./ItemsManager";
 import { ExtrasManager } from "./ExtrasManager";
 import { ServicesManager } from "./ServicesManager";
+import { ExpressRate } from "../profile/ExpressRate";
 import { resolveServices, type VendorServiceRow } from "@/lib/vendorServices";
 import type { ItemTypeRequest, ServiceType, ServiceExtra } from "@/lib/database.types";
 
@@ -20,16 +21,20 @@ export default async function ItemsPage({ searchParams }: { searchParams: { tab?
   const tab: Tab = TABS[searchParams.tab ?? ""] ?? "requests";
   const supabase = createClient();
 
-  const [{ data: reqData }, { data: priceData }, { data: extraData }, { data: svcData }] = await Promise.all([
+  const [{ data: reqData }, { data: priceData }, { data: extraData }, { data: svcData }, { data: vendorRow }, { data: settingsRow }] = await Promise.all([
     supabase.from("item_type_requests").select("*").eq("vendor_id", ctx.vendorId).order("created_at", { ascending: false }),
     supabase.from("price_list")
       .select("id, item_type_id, service, price, active, item_types(name, vendor_id)")
       .eq("vendor_id", ctx.vendorId).eq("active", true),
     supabase.from("service_extras").select("*").eq("vendor_id", ctx.vendorId).order("created_at"),
     supabase.from("vendor_services").select("service, enabled, label").eq("vendor_id", ctx.vendorId),
+    supabase.from("vendors").select("express_pct").eq("id", ctx.vendorId).maybeSingle(),
+    supabase.from("platform_settings").select("express_pct").eq("id", true).maybeSingle(),
   ]);
   const extras = (extraData ?? []) as ServiceExtra[];
   const serviceConfig = resolveServices((svcData ?? []) as VendorServiceRow[]);
+  const vendorExpressPct = (vendorRow as { express_pct: number | null } | null)?.express_pct ?? null;
+  const platformExpressPct = Number((settingsRow as { express_pct: number } | null)?.express_pct ?? 0);
 
   const reqs = (reqData ?? []) as ItemTypeRequest[];
   const pending = reqs.filter((r) => r.status === "pending");
@@ -72,7 +77,19 @@ export default async function ItemsPage({ searchParams }: { searchParams: { tab?
       {tab === "services" ? (
         <div className="mt-6 max-w-3xl">
           {ctx.isManager ? (
-            <ServicesManager vendorId={ctx.vendorId} config={serviceConfig} />
+            <>
+              <ServicesManager vendorId={ctx.vendorId} config={serviceConfig} />
+              <div className="card mt-6 p-5">
+                <p className="font-medium text-ink">Express service rate</p>
+                <p className="mt-1 text-sm text-slate">
+                  Your surcharge for priority, faster-turnaround orders — a percentage of your item prices.
+                  It&apos;s added on top for the customer when they choose Express, and it&apos;s{" "}
+                  <strong className="text-ink">paid to you</strong> in full (laundriroom&apos;s commission still
+                  applies the same on every order). Leave it blank to use laundriroom&apos;s default rate.
+                </p>
+                <ExpressRate rate={vendorExpressPct} platformDefault={platformExpressPct} />
+              </div>
+            </>
           ) : (
             <p className="mt-3 rounded-card bg-warn/10 px-4 py-3 text-sm text-warn">
               Only a business-wide manager can change your services.

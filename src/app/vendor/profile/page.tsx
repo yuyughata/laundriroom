@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import { vendorProfileUrl } from "@/lib/vendorProfile";
 import { ShareKit } from "./ShareKit";
 import { WashDryToggle } from "./WashDryToggle";
-import { ExpressRate } from "./ExpressRate";
 import { RenameBusiness } from "./RenameBusiness";
 import { money } from "@/lib/format";
 
@@ -19,13 +18,13 @@ export default async function VendorProfileLink() {
   const supabase = createClient();
 
   const [{ data: vendor }, { data: linkOrders }, { data: settings }] = await Promise.all([
-    supabase.from("vendors").select("slug, status, kyc_verified, offers_wash_dry, express_pct").eq("id", ctx.vendorId).maybeSingle(),
+    supabase.from("vendors").select("slug, status, kyc_verified, offers_wash_dry").eq("id", ctx.vendorId).maybeSingle(),
     supabase.from("orders").select("customer_id, status").eq("vendor_id", ctx.vendorId).eq("via_vendor_link", true),
-    supabase.from("platform_settings").select("wash_dry_price, wash_dry_min_items, express_pct").eq("id", true).maybeSingle(),
+    supabase.from("platform_settings").select("wash_dry_price, wash_dry_min_items").eq("id", true).maybeSingle(),
   ]);
 
-  const v = vendor as { slug: string; status: string; kyc_verified: boolean; offers_wash_dry: boolean; express_pct: number | null } | null;
-  const wd = (settings ?? { wash_dry_price: 0, wash_dry_min_items: 0, express_pct: 0 }) as { wash_dry_price: number; wash_dry_min_items: number; express_pct: number };
+  const v = vendor as { slug: string; status: string; kyc_verified: boolean; offers_wash_dry: boolean } | null;
+  const wd = (settings ?? { wash_dry_price: 0, wash_dry_min_items: 0 }) as { wash_dry_price: number; wash_dry_min_items: number };
   const orders = (linkOrders ?? []) as { customer_id: string; status: string }[];
   const customers = new Set(orders.map((o) => o.customer_id)).size;
   const completed = orders.filter((o) => o.status === "closed").length;
@@ -57,19 +56,6 @@ export default async function VendorProfileLink() {
                 stays the same when you rename, so links and QR codes you&apos;ve shared keep working.
               </p>
               <RenameBusiness name={ctx.vendorName} />
-            </div>
-          )}
-
-          {ctx.isManager && (
-            <div className="card mt-6 p-5">
-              <p className="font-medium text-ink">Express service rate</p>
-              <p className="mt-1 text-sm text-slate">
-                Your surcharge for priority, faster-turnaround orders — a percentage of your item prices.
-                It&apos;s added on top for the customer when they choose Express, and it&apos;s <strong className="text-ink">paid to you</strong> in
-                full (laundriroom&apos;s commission still applies the same on every order). Leave it blank to use
-                laundriroom&apos;s default rate.
-              </p>
-              <ExpressRate rate={v.express_pct} platformDefault={wd.express_pct} />
             </div>
           )}
 

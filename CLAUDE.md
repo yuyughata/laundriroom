@@ -55,7 +55,7 @@ promote an admin → deploy edge functions → wire Paystack).
   receives ₦200), not deducted from the payout. Commission applies on **every**
   order (`0068` — it used to be dropped on express by `0042`). **Express is now
   a per-vendor surcharge the vendor keeps** (`0068`): each laundry sets its own
-  `vendors.express_pct` at Vendor → My page (NULL = the admin default in
+  `vendors.express_pct` at Vendor → Items → Services (NULL = the admin default in
   `platform_settings.express_pct`); it is added on top for the customer on an
   express order and paid out to the vendor. Premium stays the platform's.
   (₦200, 30% commission / 20% vendor express / 12.5% premium → normal 260,
@@ -179,7 +179,7 @@ promote an admin → deploy edge functions → wire Paystack).
   always uses it, `0022`), the **default** express % and premium %
   (`platform_settings`), plus delivery fee, penalty and referral reward. The
   commission and premium are platform-wide; the express % here is only the
-  default — each vendor sets its own `vendors.express_pct` at Vendor → My page
+  default — each vendor sets its own `vendors.express_pct` at Vendor → Items → Services
   (`setExpressRate`, `ExpressRate.tsx`; NULL = fall back to the default) and
   keeps the surcharge (`0068`). `recompute_order` resolves the effective rate as
   `coalesce(vendors.express_pct, platform_settings.express_pct)`. Vendors can't
