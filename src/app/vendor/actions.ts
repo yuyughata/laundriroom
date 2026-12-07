@@ -675,6 +675,28 @@ export async function setOffersWashDry(on: boolean) {
 }
 
 /**
+ * Vendor → My page (manager only): set this laundry's own express surcharge
+ * rate (0068). `pct` is a percentage (e.g. 20 for 20%); pass null to clear it
+ * and fall back to laundriroom's default rate. The vendor keeps the express
+ * surcharge, so it's theirs to price.
+ */
+export async function setExpressRate(pct: number | null) {
+  const ctx = await getVendorContext();
+  if (!ctx.isManager) return { error: "Only a business-wide manager can set your express rate." };
+  if (pct != null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) {
+    return { error: "Express rate must be between 0 and 100%." };
+  }
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("vendors")
+    .update({ express_pct: pct == null ? null : pct / 100 } as never)
+    .eq("id", ctx.vendorId);
+  if (error) return { error: error.message };
+  revalidatePath("/vendor/profile");
+  return { ok: true };
+}
+
+/**
  * Vendor → My page (manager only): rename the business. The public page link
  * (`slug`) is created once from the original name and stays fixed — only a
  * platform admin can change it — so links and QR codes you've already shared

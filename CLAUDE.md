@@ -52,11 +52,15 @@ promote an admin → deploy edge functions → wire Paystack).
 - **Money is NGN**, formatted via `src/lib/format.ts`. **Commission is the only
   revenue model** — since `0041` it is **added on top of the vendor's item
   prices** for the customer (₦200 shirt at 30% → customer pays ₦260, vendor
-  receives ₦200), not deducted from the payout. **Express replaces the
-  commission** (`0042`): the commission is charged on the normal turnaround;
-  an express order adds the express % instead (₦200, 30% / 20% express /
-  12.5% premium → normal 260, normal+premium 285, express 240,
-  express+premium 265). Not added to delivery, premium
+  receives ₦200), not deducted from the payout. Commission applies on **every**
+  order (`0068` — it used to be dropped on express by `0042`). **Express is now
+  a per-vendor surcharge the vendor keeps** (`0068`): each laundry sets its own
+  `vendors.express_pct` at Vendor → My page (NULL = the admin default in
+  `platform_settings.express_pct`); it is added on top for the customer on an
+  express order and paid out to the vendor. Premium stays the platform's.
+  (₦200, 30% commission / 20% vendor express / 12.5% premium → normal 260,
+  normal+premium 285, express 300, express+premium 325; the vendor receives
+  200 normal, 240 express.) Commission is not added to delivery, premium
   extras (admin-priced) or the penalty.
   Subscription/combined plans are retired (migration `0015`): any such plans are
   deactivated and their vendors moved to the default commission plan, and the
@@ -65,8 +69,8 @@ promote an admin → deploy edge functions → wire Paystack).
 - **Three orthogonal order dimensions:** service *kind* per item
   (`service_type`: wash & fold / dry clean / press), quality *tier* per order
   (`service_tier`: standard / premium — premium unlocks vendor-defined
-  `service_extras`, see 0060), and *turnaround* per order (`turnaround`: normal / express,
-  with admin percentages in `platform_settings`). Order total =
+  `service_extras`, see 0060), and *turnaround* per order (`turnaround`: normal / express;
+  the express % is per-vendor with an admin default, see 0068). Order total =
   items + extras + delivery + express markup + premium markup + any reschedule
   penalty, all recomputed by DB triggers.
 - **Percentage premium extras (`0058`):** a `service_extras` row is priced as a
@@ -156,11 +160,13 @@ promote an admin → deploy edge functions → wire Paystack).
   `order_items.customer_price` = price × (1 + rate), rounded to the whole naira
   (`src/lib/pricing.ts` mirrors it). `orders.items_total` is the customer's
   item sum, `vendor_items_total` the vendor's, `commission_total` the gap.
-  Express/premium markups are % of the **vendor's** price (items + extras),
-  kept 100% by the platform. A vendor-funded promo costs the vendor only its
-  share (vendor subtotal ÷ customer subtotal); the bulk discount is
-  platform-funded. `orders.vendor_earnings` (also on `order_summaries`) is what
-  the vendor receives: vendor prices + extras + delivery − its promo share;
+  Express/premium markups are % of the **vendor's** price (items + extras). The
+  **express markup is the vendor's and is paid out to them** (`0068`); the
+  **premium markup is kept by the platform**. A vendor-funded promo costs the
+  vendor only its share (vendor subtotal ÷ customer subtotal); the bulk discount
+  is platform-funded. `orders.vendor_earnings` (also on `order_summaries`) is
+  what the vendor receives: vendor prices + extras + the express surcharge +
+  delivery − its promo share;
   `schedule_payout_if_ready` pays exactly that with `fee = 0`. Orders with
   `commission_markup` NULL (placed before 0041) keep the old rules: customer
   pays the vendor price and the commission is deducted as the payout `fee`.
@@ -169,10 +175,14 @@ promote an admin → deploy edge functions → wire Paystack).
   non-collection penalty (% of delivery fee, admin-set) is added on reschedule
   when the customer was at fault (`apply_delivery_reschedule`). Everything
   lives on one page, Admin → Fees & charges (the old Plans & fees tab redirects
-  there): one global set of rates for every vendor — commission (stored on the
-  default plan; `schedule_payout_if_ready` always uses it, `0022`), express %
-  and premium % (`platform_settings`) — plus delivery fee, penalty and
-  referral reward. There are deliberately no per-vendor rates. Vendors can't
+  there): commission (stored on the default plan; `schedule_payout_if_ready`
+  always uses it, `0022`), the **default** express % and premium %
+  (`platform_settings`), plus delivery fee, penalty and referral reward. The
+  commission and premium are platform-wide; the express % here is only the
+  default — each vendor sets its own `vendors.express_pct` at Vendor → My page
+  (`setExpressRate`, `ExpressRate.tsx`; NULL = fall back to the default) and
+  keeps the surcharge (`0068`). `recompute_order` resolves the effective rate as
+  `coalesce(vendors.express_pct, platform_settings.express_pct)`. Vendors can't
   change their own status/plan/KYC flag/slug/tag prefix (`guard_vendor_columns`),
   but a business-wide manager **can rename the business** at Vendor → My page
   (`renameVendor` → `vendors.name`; `RenameBusiness.tsx`). `name` isn't a
@@ -324,8 +334,9 @@ promote an admin → deploy edge functions → wire Paystack).
   business-wide managers (`vendor_inquiry`/`vendor_warning`/
   `vendor_suspended`, payload `vendor_action_id`); they reply at
   Vendor → Reviews (`respond_quality_action`).
-- **Live database:** migrations 0001–0049 are applied to the hosted project
-  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, via the Supabase MCP `execute_sql`, versions
+- **Live database:** migrations 0001–0068 are applied to the hosted project
+  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0068 since, via the
+  Supabase MCP `apply_migration`/`execute_sql`, versions
   recorded in `supabase_migrations.schema_migrations`). The MCP asks for an
   approval this cloud session can't show whenever SQL contains `drop …`
   statements, so live changes went in drop-free (`create or replace trigger`,

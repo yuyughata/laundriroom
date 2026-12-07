@@ -29,10 +29,11 @@ export default async function AdminFees() {
     <AdminShell active="/admin/fees" name={profile.full_name} role={profile.role}>
       <h1 className="font-display text-2xl text-ink">Fees & charges</h1>
       <p className="mt-1 max-w-3xl text-sm text-slate">
-        One set of rates applies to every vendor. The commission is added on top of each vendor&apos;s item prices, so
-        the customer pays the vendor&apos;s price plus commission and the vendor is paid their own price in full. On an
-        express order the express charge replaces the commission. Premium is added on top either way. Premium extras are set under{" "}
-        <span className="font-medium text-ink">Services &amp; extras</span>.
+        The commission is added on top of each vendor&apos;s item prices on every order, so the customer pays the
+        vendor&apos;s price plus commission and the vendor is paid their own price in full. The express markup here is
+        the <span className="font-medium text-ink">default</span> — each vendor can set their own express rate at
+        Vendor → My page, and the vendor keeps the express surcharge. Premium is added on top and kept by the
+        platform. Premium extras are set under <span className="font-medium text-ink">Services &amp; extras</span>.
       </p>
 
       <section className="card mt-6 max-w-4xl p-6">

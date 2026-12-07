@@ -54,10 +54,10 @@ export function OrderWorkspace({
   // (null on orders placed before that change).
   const markup = order.commission_markup ?? null;
   const addPrice = priceFor(typeId, service);
-  // What laundriroom adds on top of the vendor's price (express replaces the commission).
+  // What laundriroom keeps on top of the vendor's price (the express surcharge
+  // is the vendor's own and is paid out to them, so it's not listed here).
   const addedOnTop = [
     markup ? `laundriroom’s ${Math.round(Number(markup) * 1000) / 10}% commission` : null,
-    order.express_fee > 0 ? "the express charge" : null,
     order.premium_fee > 0 ? "the premium charge" : null,
   ].filter(Boolean) as string[];
 
@@ -368,7 +368,7 @@ export function OrderWorkspace({
                 <div className="my-2 border-t border-ink/10" />
                 <Row label="You receive" value={money(order.vendor_earnings ?? 0)} strong />
                 <p className="mt-1 text-xs text-slate">
-                  Your prices{order.extras_total > 0 ? ", extras" : ""}{order.pickup_fee > 0 ? ", pickup" : ""}
+                  Your prices{order.extras_total > 0 ? ", extras" : ""}{order.express_fee > 0 ? ", express" : ""}{order.pickup_fee > 0 ? ", pickup" : ""}
                   {order.delivered_by !== "dispatch_partner" && order.delivery_fee > 0 ? " and delivery" : ""}, in full
                   {order.discount_vendor_funded && order.discount > 0 ? ", less your share of the promo" : ""}.
                   {order.delivered_by === "dispatch_partner" && order.delivery_fee > 0 && (
