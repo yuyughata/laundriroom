@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Logo } from "@/components/ui/Logo";
+import { ShareButton } from "@/components/ui/ShareButton";
 import { getProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
+import { siteUrl } from "@/lib/vendorProfile";
 import { createClient } from "@/lib/supabase/server";
 import { BuyBox } from "./BuyBox";
 import { Gallery } from "./Gallery";
@@ -52,6 +54,7 @@ export default async function ShopItemPage({
   const viewer = await getProfile();
   const isStaff = !!viewer && viewer.role !== "customer";
   const paid = searchParams.paid === "1";
+  const shareUrl = `${siteUrl()}/shop/${p.id}`;
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
@@ -71,7 +74,13 @@ export default async function ShopItemPage({
         <Gallery images={p.image_paths?.length ? p.image_paths : (p.image_path ? [p.image_path] : [])} name={p.name} />
 
         <div className="flex flex-col">
-          <h1 className="font-display text-2xl text-ink">{p.name}</h1>
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="font-display text-2xl text-ink">{p.name}</h1>
+            <ShareButton url={shareUrl} title={`${p.name} — laundriroom`}
+              text={`${p.name} on laundriroom`}
+              label="Share"
+              className="btn-ghost inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs" />
+          </div>
           <p className="mt-1 font-display text-3xl text-ink">{money(p.price)}</p>
           {p.description && <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-ink/80">{p.description}</p>}
 
