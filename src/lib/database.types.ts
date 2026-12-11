@@ -347,7 +347,7 @@ export type UserDirectoryRow = {
 export type ShopOrderStatus = "pending" | "paid" | "fulfilled" | "cancelled";
 export type ShopProduct = {
   id: string; name: string; description: string | null; price: number;
-  image_path: string | null; active: boolean; sort: number;
+  image_path: string | null; image_paths: string[]; active: boolean; sort: number;
   created_by: string | null; created_at: string; updated_at: string;
 };
 export type ShopOrder = {

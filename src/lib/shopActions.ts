@@ -20,17 +20,26 @@ async function requireAdmin(): Promise<{ ok: true } | { error: string }> {
   return { ok: true };
 }
 
-type ProductFields = { name: string; description: string | null; price: number; image_path: string | null };
+type ProductFields = {
+  name: string; description: string | null; price: number;
+  image_path: string | null; image_paths: string[];
+};
 
 function readProduct(fd: FormData): { error: string } | { fields: ProductFields } {
   const name = String(fd.get("name") || "").trim();
   const description = String(fd.get("description") || "").trim() || null;
   const price = Math.max(0, Math.round(Number(fd.get("price") || 0)));
-  const image_path = String(fd.get("image_path") || "").trim() || null;
+  // A JSON array of photo URLs; the first is the cover (mirrored to image_path).
+  let image_paths: string[] = [];
+  try {
+    const arr = JSON.parse(String(fd.get("image_paths") || "[]"));
+    if (Array.isArray(arr)) image_paths = arr.filter((x) => typeof x === "string" && x).slice(0, 8);
+  } catch { /* keep empty */ }
+  const image_path = image_paths[0] ?? null;
   if (!name) return { error: "Enter a product name." };
   if (name.length > 120) return { error: "Keep the name under 120 characters." };
   if (!(price > 0)) return { error: "Enter a price greater than ₦0." };
-  return { fields: { name, description, price, image_path } };
+  return { fields: { name, description, price, image_path, image_paths } };
 }
 
 export async function saveShopProduct(formData: FormData): Promise<Result> {

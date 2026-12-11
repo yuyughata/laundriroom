@@ -336,8 +336,12 @@ promote an admin → deploy edge functions → wire Paystack).
   Vendor → Reviews (`respond_quality_action`).
 - **Platform shop (`0069`):** a platform-owned accessories storefront. Products
   are the platform's own (not a vendor's) — admins manage them at **Admin → Shop**
-  (`shop_products`: name, description, price, photo, active; public `shop-images`
-  bucket, admin-write RLS; `src/app/admin/shop/*`, `src/lib/shopActions.ts`). The
+  (`shop_products`: name, description, price, photos, active; public `shop-images`
+  bucket, admin-write RLS; `src/app/admin/shop/*`, `src/lib/shopActions.ts`).
+  **Multiple photos (`0070`):** `shop_products.image_paths` (text[], up to 8) is
+  the gallery; `image_path` stays the cover (first photo) so cards/thumbnails/OG
+  previews are unchanged. Admin uploads/removes/reorders photos (first = cover);
+  the item page shows a gallery (`shop/[id]/Gallery.tsx`). The
   active catalogue is **publicly readable and shown on every vendor's public page**
   (`/v/<slug>` Shop section) for visibility, and each item has its own public page
   `/shop/[id]` (image, description, quantity, **Buy now**; signed-out buyers go via
@@ -359,8 +363,8 @@ promote an admin → deploy edge functions → wire Paystack).
   Purchases** (`/customer/purchases`). Dev simulator (no payment keys) marks the
   purchase paid directly. Deployed live: `create-payment`, `paystack-webhook`,
   `flutterwave-webhook`.
-- **Live database:** migrations 0001–0069 are applied to the hosted project
-  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0069 since, via the
+- **Live database:** migrations 0001–0070 are applied to the hosted project
+  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0070 since, via the
   Supabase MCP `apply_migration`/`execute_sql`, versions
   recorded in `supabase_migrations.schema_migrations`). The MCP asks for an
   approval this cloud session can't show whenever SQL contains `drop …`

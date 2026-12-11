@@ -6,6 +6,7 @@ import { getProfile } from "@/lib/auth";
 import { money } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { BuyBox } from "./BuyBox";
+import { Gallery } from "./Gallery";
 
 /**
  * A platform shop item (0069). Public: anyone can view it; buying needs a
@@ -16,13 +17,13 @@ import { BuyBox } from "./BuyBox";
 
 export const dynamic = "force-dynamic";
 
-type Product = { id: string; name: string; description: string | null; price: number; image_path: string | null; active: boolean };
+type Product = { id: string; name: string; description: string | null; price: number; image_path: string | null; image_paths: string[]; active: boolean };
 
 async function load(id: string): Promise<Product | null> {
   // uuid guard — a non-uuid id would error the query.
   if (!/^[0-9a-f-]{32,36}$/i.test(id)) return null;
   const { data } = await createClient()
-    .from("shop_products").select("id, name, description, price, image_path, active")
+    .from("shop_products").select("id, name, description, price, image_path, image_paths, active")
     .eq("id", id).maybeSingle();
   const p = data as Product | null;
   return p && p.active ? p : null;
@@ -67,12 +68,7 @@ export default async function ShopItemPage({
       )}
 
       <div className="mt-6 grid gap-6 sm:grid-cols-2">
-        <div className="aspect-square w-full overflow-hidden rounded-card border border-ink/10 bg-ivory">
-          {p.image_path
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={p.image_path} alt={p.name} className="h-full w-full object-cover" />
-            : <div className="flex h-full w-full items-center justify-center text-sm text-slate">No photo</div>}
-        </div>
+        <Gallery images={p.image_paths?.length ? p.image_paths : (p.image_path ? [p.image_path] : [])} name={p.name} />
 
         <div className="flex flex-col">
           <h1 className="font-display text-2xl text-ink">{p.name}</h1>
