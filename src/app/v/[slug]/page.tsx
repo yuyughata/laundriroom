@@ -5,7 +5,7 @@ import { Logo } from "@/components/ui/Logo";
 import { Stars } from "@/components/ui/Stars";
 import { ShareButton } from "@/components/ui/ShareButton";
 import { getProfile } from "@/lib/auth";
-import { dateShort } from "@/lib/format";
+import { dateShort, money } from "@/lib/format";
 import { PriceList } from "./PriceList";
 import { hoursLabel, isVendorOpenNow } from "@/lib/hours";
 import {
@@ -91,6 +91,13 @@ export default async function VendorProfilePage({ params }: { params: { slug: st
   const labels = serviceLabels((svcRows ?? []) as VendorServiceRow[]);
   const offered = new Set(enabledServices((svcRows ?? []) as VendorServiceRow[]));
   const services = SERVICES.filter((s) => offered.has(s) && priceRows.some(([, r]) => r[s] != null));
+
+  // Platform shop (0069): the platform's own accessories, shown on every laundry's
+  // page for visibility. Buying is handled on the item page (/shop/<id>).
+  const { data: shopRows } = await createClient()
+    .from("shop_products").select("id, name, description, price, image_path")
+    .eq("active", true).order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(24);
+  const shop = (shopRows ?? []) as { id: string; name: string; description: string | null; price: number; image_path: string | null }[];
 
   const orderCta = (big = false) => {
     const cls = `btn-accent ${big ? "w-full sm:w-auto sm:px-8" : "w-full sm:w-auto"}`;
@@ -254,6 +261,33 @@ export default async function VendorProfilePage({ params }: { params: { slug: st
             <p className="mt-3 text-xs text-slate">
               Prices are confirmed when your items are checked in. Express and Premium cost a little more; delivery is added if you choose it.
             </p>
+          </section>
+        )}
+
+        {/* Shop — the platform's accessories storefront */}
+        {shop.length > 0 && (
+          <section id="shop" className="card scroll-mt-4 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-display text-lg text-ink">Shop</h2>
+              <p className="text-xs text-slate">Laundry accessories · delivered or collected</p>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {shop.map((p) => (
+                <Link key={p.id} href={`/shop/${p.id}`}
+                  className="group overflow-hidden rounded-card border border-ink/10 bg-white transition hover:border-ink/25">
+                  <div className="aspect-square w-full overflow-hidden bg-ivory">
+                    {p.image_path
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={p.image_path} alt={p.name} className="h-full w-full object-cover transition group-hover:scale-[1.03]" />
+                      : <div className="flex h-full w-full items-center justify-center text-xs text-slate">No photo</div>}
+                  </div>
+                  <div className="p-3">
+                    <p className="line-clamp-1 text-sm font-medium text-ink">{p.name}</p>
+                    <p className="mt-0.5 font-display text-ink">{money(p.price)}</p>
+                  </div>
+                </Link>
+              ))}
+            </div>
           </section>
         )}
 

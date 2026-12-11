@@ -29,8 +29,8 @@ Deno.serve(async (req: Request) => {
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-  const { order_id, site_url = "" } = await req.json().catch(() => ({}));
-  if (!order_id) return json({ error: "order_id required" }, 400);
+  const { order_id = null, shop_order_id = null, site_url = "" } = await req.json().catch(() => ({}));
+  if (!order_id && !shop_order_id) return json({ error: "order_id or shop_order_id required" }, 400);
   const SITE = (Deno.env.get("SITE_URL") || (/^https?:\/\//.test(String(site_url)) ? String(site_url) : "") || "http://localhost:3000")
     .replace(/\/$/, "");
 
@@ -44,6 +44,67 @@ Deno.serve(async (req: Request) => {
   // which provider?
   const { data: settings } = await db.from("platform_settings").select("payment_provider").eq("id", true).single();
   const provider = settings?.payment_provider ?? "paystack";
+
+  // ── Platform shop purchase (0069): a shop_orders row, not a laundry order. ──
+  // No payments row and no payout — the webhook settles shop_orders by reference.
+  if (shop_order_id) {
+    const { data: shop } = await db
+      .from("shop_orders")
+      .select("id, code, amount, status, customer_id, product_id, product_name, profiles:customer_id(email, phone, full_name)")
+      .eq("id", shop_order_id)
+      .single();
+    if (!shop || (shop as any).customer_id !== user.id) return json({ error: "purchase not found" }, 404);
+    if ((shop as any).status !== "pending") return json({ error: "This purchase is already paid." }, 409);
+    if (!(Number((shop as any).amount) > 0)) return json({ error: "There's nothing to pay." }, 409);
+
+    const email = await receiptEmail(db, (shop as any).profiles?.email, (shop as any).code, SITE);
+    if (!email) return json({ error: "Add an email address to your account to pay online." }, 400);
+
+    const reference = `${(shop as any).code}-${crypto.randomUUID().slice(0, 8)}`;
+    const callback = `${SITE}/shop/${(shop as any).product_id ?? ""}?paid=1`;
+    await db.from("shop_orders").update({ provider, reference }).eq("id", (shop as any).id);
+
+    const sfail = (message: string) => {
+      console.error(`create-payment ${provider} refused shop ${(shop as any).code}: ${message}`);
+      return json({ error: message, provider }, 502);
+    };
+
+    let authorization_url: string | null = null;
+    if (provider === "flutterwave") {
+      const KEY = Deno.env.get("FLUTTERWAVE_SECRET_KEY")?.trim();
+      if (!KEY) return sfail("Flutterwave isn't configured (FLUTTERWAVE_SECRET_KEY).");
+      const res = await fetch("https://api.flutterwave.com/v3/payments", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tx_ref: reference, amount: Number((shop as any).amount), currency: "NGN", redirect_url: callback,
+          customer: {
+            email, name: (shop as any).profiles?.full_name ?? "Customer",
+            phonenumber: (shop as any).profiles?.phone ?? undefined,
+          },
+          meta: { shop_order_id: (shop as any).id },
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.status !== "success") return sfail(body?.message ?? `Flutterwave error ${res.status}`);
+      authorization_url = body.data.link;
+    } else {
+      const KEY = Deno.env.get("PAYSTACK_SECRET_KEY")?.trim();
+      if (!KEY) return sfail("Paystack isn't configured (PAYSTACK_SECRET_KEY).");
+      const res = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email, amount: Math.round(Number((shop as any).amount) * 100), reference, callback_url: callback,
+          metadata: { shop_order_id: (shop as any).id, shop_code: (shop as any).code },
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.status) return sfail(body?.message ?? `Paystack error ${res.status}`);
+      authorization_url = body.data.authorization_url;
+    }
+    return json({ authorization_url, reference, provider });
+  }
 
   const { data: order } = await db
     .from("orders")

@@ -150,6 +150,42 @@ export const EMAIL_TEMPLATES: Record<string, (ctx: EmailContext) => { subject: s
     button: { label: "Track your order", url: String(ctx.track_url ?? "#"), tone: "ink" },
   }),
 
+  // ── Platform shop (0069) ──────────────────────────────────────────────────
+  shop_purchase_customer: (ctx) => build(`Payment received — ${c(ctx, "code")}`, {
+    preheader: `We've received your payment for ${c(ctx, "product_name")}`,
+    heading: "Payment received",
+    accent: TEAL,
+    paragraphs: [
+      `Hi ${c(ctx, "customer_name", "there")}, thanks for your purchase from the laundriroom shop. We've received your payment.`,
+      `Our team will be in touch shortly to arrange pickup or delivery.`,
+    ],
+    rows: [
+      { label: "Item", value: String(ctx.product_name ?? "—") },
+      { label: "Quantity", value: String(ctx.qty ?? "1") },
+      { label: "Total paid", value: String(ctx.amount ?? "—") },
+      { label: "Reference", value: String(ctx.code ?? "—") },
+    ],
+    note: "Keep this email as your receipt. If anything looks wrong, just reply and we'll help.",
+  }),
+
+  shop_purchase_admin: (ctx) => build(`New shop sale — ${c(ctx, "product_name")} (${c(ctx, "code")})`, {
+    preheader: `${c(ctx, "product_name")} just sold — arrange fulfilment`,
+    heading: "New shop sale",
+    paragraphs: [
+      `A customer has paid for a shop item. Arrange pickup or delivery, then mark it fulfilled in the dashboard.`,
+    ],
+    rows: [
+      { label: "Item", value: String(ctx.product_name ?? "—") },
+      { label: "Quantity", value: String(ctx.qty ?? "1") },
+      { label: "Total", value: String(ctx.amount ?? "—") },
+      { label: "Customer", value: String(ctx.customer_name ?? "—") },
+      { label: "Phone", value: String(ctx.customer_phone ?? "—") },
+      { label: "Email", value: String(ctx.customer_email ?? "—") },
+      { label: "Reference", value: String(ctx.code ?? "—") },
+    ],
+    button: { label: "Open Shop sales", url: String(ctx.shop_url ?? "#"), tone: "ink" },
+  }),
+
   order_priced: (ctx) => build(`Your order ${c(ctx, "order_code")} total is ready`, {
     preheader: `Order ${c(ctx, "order_code")} is checked in — review and pay`,
     heading: "Your total is ready",

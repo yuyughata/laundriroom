@@ -4,6 +4,7 @@ import { Logo } from "@/components/ui/Logo";
 const NAV = [
   { href: "/customer", label: "Home", icon: "M3 11l9-8 9 8M5 10v10h14V10" },
   { href: "/customer/order", label: "Order", icon: "M12 5v14M5 12h14" },
+  { href: "/customer/purchases", label: "Purchases", icon: "M6 7h12l-1 13H7L6 7zm3 0a3 3 0 016 0" },
   { href: "/customer/support", label: "Support", icon: "M21 15a2 2 0 01-2 2H8l-4 4V5a2 2 0 012-2h13a2 2 0 012 2z" },
   { href: "/customer/account", label: "Account", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 20a8 8 0 0116 0" },
 ];
