@@ -11,7 +11,7 @@ export default async function AdminShopPage() {
 
   const [{ data: products }, { data: sales }] = await Promise.all([
     supabase.from("shop_products")
-      .select("id, name, description, price, image_path, active")
+      .select("id, name, description, price, image_path, image_paths, active")
       .order("active", { ascending: false }).order("created_at", { ascending: false }),
     supabase.from("shop_orders")
       .select("id, code, product_name, qty, amount, status, paid_at, created_at, profiles:customer_id(full_name, phone, email)")

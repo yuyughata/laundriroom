@@ -9,7 +9,7 @@ import {
 
 export type ShopProduct = {
   id: string; name: string; description: string | null; price: number;
-  image_path: string | null; active: boolean;
+  image_path: string | null; image_paths: string[]; active: boolean;
 };
 
 export type ShopSale = {
@@ -34,51 +34,80 @@ async function shrink(file: File): Promise<Blob> {
   return await new Promise((res) => c.toBlob((b) => res(b ?? file), type, 0.86));
 }
 
-/** Upload a product photo to the public shop-images bucket; returns its URL. */
-function ProductImage({ url, onChange }: { url: string | null; onChange: (url: string | null) => void }) {
+const MAX_PHOTOS = 8;
+
+async function uploadOne(file: File): Promise<string> {
+  const blob = await shrink(file);
+  if (blob.size > MAX_BYTES) throw new Error(`"${file.name}" is over 5 MB.`);
+  const ext = blob.type === "image/png" ? "png" : blob.type === "image/gif" ? "gif" : blob.type === "image/webp" ? "webp" : "jpg";
+  const path = `products/${crypto.randomUUID()}.${ext}`;
+  const sb = createBrowser();
+  const { error } = await sb.storage.from("shop-images").upload(path, blob, { contentType: blob.type, upsert: false });
+  if (error) throw new Error(error.message);
+  return sb.storage.from("shop-images").getPublicUrl(path).data.publicUrl;
+}
+
+/**
+ * Upload up to MAX_PHOTOS product photos to the public shop-images bucket.
+ * The first photo is the cover. Photos can be removed; the list submits as a
+ * JSON array in a hidden input (image_paths).
+ */
+function ProductImages({ urls, onChange }: { urls: string[]; onChange: (urls: string[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  async function upload(file: File) {
+  async function add(files: FileList) {
     setErr(null);
-    if (!file.type.startsWith("image/")) { setErr("Choose an image (JPG, PNG, WebP or GIF)."); return; }
+    const room = MAX_PHOTOS - urls.length;
+    if (room <= 0) { setErr(`You can add up to ${MAX_PHOTOS} photos.`); return; }
+    const picked = Array.from(files).filter((f) => f.type.startsWith("image/")).slice(0, room);
+    if (picked.length === 0) { setErr("Choose images (JPG, PNG, WebP or GIF)."); return; }
     setBusy(true);
     try {
-      const blob = await shrink(file);
-      if (blob.size > MAX_BYTES) { setErr("That image is over 5 MB. Choose a smaller one."); return; }
-      const ext = blob.type === "image/png" ? "png" : blob.type === "image/gif" ? "gif" : blob.type === "image/webp" ? "webp" : "jpg";
-      const path = `products/${crypto.randomUUID()}.${ext}`;
-      const sb = createBrowser();
-      const { error } = await sb.storage.from("shop-images").upload(path, blob, { contentType: blob.type, upsert: false });
-      if (error) { setErr(`Upload failed: ${error.message}`); return; }
-      onChange(sb.storage.from("shop-images").getPublicUrl(path).data.publicUrl);
+      const added: string[] = [];
+      for (const f of picked) {
+        try { added.push(await uploadOne(f)); }
+        catch (e) { setErr(e instanceof Error ? e.message : "Upload failed."); }
+      }
+      if (added.length) onChange([...urls, ...added]);
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
     }
   }
 
+  const remove = (i: number) => onChange(urls.filter((_, j) => j !== i));
+  const makeCover = (i: number) => onChange([urls[i], ...urls.filter((_, j) => j !== i)]);
+
   return (
-    <div className="flex items-center gap-3">
-      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-card border border-ink/10 bg-ivory">
-        {url
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={url} alt="" className="h-full w-full object-cover" />
-          : <div className="flex h-full w-full items-center justify-center text-[10px] text-slate">No photo</div>}
-      </div>
-      <input type="hidden" name="image_path" value={url ?? ""} />
-      <div className="space-y-1">
-        <div className="flex gap-2">
-          <button type="button" className="btn-ghost px-3 py-1.5 text-xs" disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? "Uploading…" : url ? "Replace photo" : "Upload photo"}
+    <div>
+      <input type="hidden" name="image_paths" value={JSON.stringify(urls)} />
+      <div className="flex flex-wrap gap-2">
+        {urls.map((u, i) => (
+          <div key={u} className="relative h-20 w-20 overflow-hidden rounded-card border border-ink/10 bg-ivory">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={u} alt="" className="h-full w-full object-cover" />
+            {i === 0 && <span className="absolute left-0 top-0 bg-ink/80 px-1 text-[9px] text-ivory">Cover</span>}
+            <button type="button" onClick={() => remove(i)}
+              className="absolute right-0 top-0 bg-ink/80 px-1 text-[11px] leading-tight text-ivory" aria-label="Remove photo">×</button>
+            {i !== 0 && (
+              <button type="button" onClick={() => makeCover(i)}
+                className="absolute inset-x-0 bottom-0 bg-ink/70 py-0.5 text-[9px] text-ivory">Make cover</button>
+            )}
+          </div>
+        ))}
+        {urls.length < MAX_PHOTOS && (
+          <button type="button" onClick={() => input.current?.click()} disabled={busy}
+            className="flex h-20 w-20 flex-col items-center justify-center rounded-card border border-dashed border-ink/25 text-[11px] text-slate hover:border-ink/50">
+            {busy ? "Uploading…" : <>+ Add<br />photo</>}
           </button>
-          {url && <button type="button" className="btn-ghost px-3 py-1.5 text-xs text-danger" onClick={() => onChange(null)}>Remove</button>}
-        </div>
-        {err && <p className="text-xs text-danger">{err}</p>}
+        )}
       </div>
-      <input ref={input} type="file" accept="image/*" className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }} />
+      <p className="mt-1 text-xs text-slate">First photo is the cover. Up to {MAX_PHOTOS} photos.</p>
+      {err && <p className="text-xs text-danger">{err}</p>}
+      <input ref={input} type="file" accept="image/*" multiple className="hidden"
+        onChange={(e) => { if (e.target.files?.length) add(e.target.files); }} />
     </div>
   );
 }
@@ -88,7 +117,9 @@ function ProductForm({ product, onDone, onCancel }: {
 }) {
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  const [image, setImage] = useState<string | null>(product?.image_path ?? null);
+  const [images, setImages] = useState<string[]>(
+    product?.image_paths?.length ? product.image_paths : (product?.image_path ? [product.image_path] : []),
+  );
 
   return (
     <form className="card max-w-lg space-y-3 p-5" action={(fd) => start(async () => {
@@ -98,7 +129,7 @@ function ProductForm({ product, onDone, onCancel }: {
     })}>
       <p className="font-medium text-ink">{product ? "Edit product" : "New product"}</p>
       {product && <input type="hidden" name="id" value={product.id} />}
-      <ProductImage url={image} onChange={setImage} />
+      <ProductImages urls={images} onChange={setImages} />
       <input className="field" name="name" placeholder="Name (e.g. Mesh laundry bag)" defaultValue={product?.name ?? ""} />
       <textarea className="field min-h-[72px]" name="description" placeholder="Description (optional)" defaultValue={product?.description ?? ""} />
       <input className="field" name="price" inputMode="numeric" placeholder="Price (₦)"
