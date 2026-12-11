@@ -4,13 +4,14 @@ import { redirect } from "next/navigation";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 /**
- * Buy a platform shop item (0069). Creates a pending shop_orders row (price
- * snapshotted server-side by the create_shop_order RPC), then hands off to the
- * create-payment edge function and redirects to the provider's checkout; the
- * webhook settles the purchase and emails the customer + admins. With no
- * payment keys, a dev simulator marks it paid so the flow can be exercised.
+ * Buy a platform shop item (0069). Creates a pending shop_orders row (price +
+ * the chosen size/colour snapshotted server-side by the place_shop_order RPC,
+ * 0071), then hands off to the create-payment edge function and redirects to
+ * the provider's checkout; the webhook settles the purchase and emails the
+ * customer + admins. With no payment keys, a dev simulator marks it paid so the
+ * flow can be exercised.
  */
-export async function buyNow(productId: string, qty: number) {
+export async function buyNow(productId: string, qty: number, size?: string | null, color?: string | null) {
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=/shop/${productId}`);
@@ -18,7 +19,7 @@ export async function buyNow(productId: string, qty: number) {
   const q = Math.max(1, Math.min(99, Math.floor(Number(qty) || 1)));
 
   const { data: shopOrderId, error: rpcErr } = await supabase
-    .rpc("create_shop_order" as never, { p_product: productId, p_qty: q } as never);
+    .rpc("place_shop_order" as never, { p_product: productId, p_qty: q, p_size: size ?? null, p_color: color ?? null } as never);
   if (rpcErr || !shopOrderId) {
     return { error: rpcErr?.message ?? "Sorry, this item is unavailable right now." };
   }

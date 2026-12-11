@@ -95,9 +95,9 @@ export default async function VendorProfilePage({ params }: { params: { slug: st
   // Platform shop (0069): the platform's own accessories, shown on every laundry's
   // page for visibility. Buying is handled on the item page (/shop/<id>).
   const { data: shopRows } = await createClient()
-    .from("shop_products").select("id, name, description, price, image_path")
+    .from("shop_products").select("id, name, description, price, image_path, sizes")
     .eq("active", true).order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(24);
-  const shop = (shopRows ?? []) as { id: string; name: string; description: string | null; price: number; image_path: string | null }[];
+  const shop = (shopRows ?? []) as { id: string; name: string; description: string | null; price: number; image_path: string | null; sizes: { label: string; price: number }[] }[];
 
   const orderCta = (big = false) => {
     const cls = `btn-accent ${big ? "w-full sm:w-auto sm:px-8" : "w-full sm:w-auto"}`;
@@ -283,7 +283,7 @@ export default async function VendorProfilePage({ params }: { params: { slug: st
                   </div>
                   <div className="p-3">
                     <p className="line-clamp-1 text-sm font-medium text-ink">{p.name}</p>
-                    <p className="mt-0.5 font-display text-ink">{money(p.price)}</p>
+                    <p className="mt-0.5 font-display text-ink">{p.sizes?.length ? `from ${money(p.price)}` : money(p.price)}</p>
                   </div>
                 </Link>
               ))}

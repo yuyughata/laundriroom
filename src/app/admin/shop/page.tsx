@@ -11,10 +11,10 @@ export default async function AdminShopPage() {
 
   const [{ data: products }, { data: sales }] = await Promise.all([
     supabase.from("shop_products")
-      .select("id, name, description, price, image_path, image_paths, active")
+      .select("id, name, description, price, image_path, image_paths, sizes, colors, active")
       .order("active", { ascending: false }).order("created_at", { ascending: false }),
     supabase.from("shop_orders")
-      .select("id, code, product_name, qty, amount, status, paid_at, created_at, profiles:customer_id(full_name, phone, email)")
+      .select("id, code, product_name, qty, amount, size_label, color, status, paid_at, created_at, profiles:customer_id(full_name, phone, email)")
       .in("status", ["paid", "fulfilled"])
       .order("paid_at", { ascending: false }),
   ]);
@@ -22,6 +22,7 @@ export default async function AdminShopPage() {
   const productList = (products ?? []) as ShopProduct[];
   const saleList: ShopSale[] = ((sales ?? []) as any[]).map((s) => ({
     id: s.id, code: s.code, product_name: s.product_name, qty: s.qty, amount: s.amount,
+    size_label: s.size_label ?? null, color: s.color ?? null,
     status: s.status, paid_at: s.paid_at, created_at: s.created_at,
     customer_name: s.profiles?.full_name ?? null,
     customer_phone: s.profiles?.phone ?? null,

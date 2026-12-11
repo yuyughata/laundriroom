@@ -19,13 +19,14 @@ import { Gallery } from "./Gallery";
 
 export const dynamic = "force-dynamic";
 
-type Product = { id: string; name: string; description: string | null; price: number; image_path: string | null; image_paths: string[]; active: boolean };
+type ShopSize = { label: string; price: number };
+type Product = { id: string; name: string; description: string | null; price: number; image_path: string | null; image_paths: string[]; sizes: ShopSize[]; colors: string[]; active: boolean };
 
 async function load(id: string): Promise<Product | null> {
   // uuid guard — a non-uuid id would error the query.
   if (!/^[0-9a-f-]{32,36}$/i.test(id)) return null;
   const { data } = await createClient()
-    .from("shop_products").select("id, name, description, price, image_path, image_paths, active")
+    .from("shop_products").select("id, name, description, price, image_path, image_paths, sizes, colors, active")
     .eq("id", id).maybeSingle();
   const p = data as Product | null;
   return p && p.active ? p : null;
@@ -81,7 +82,7 @@ export default async function ShopItemPage({
               label="Share"
               className="btn-ghost inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs" />
           </div>
-          <p className="mt-1 font-display text-3xl text-ink">{money(p.price)}</p>
+          <p className="mt-1 font-display text-3xl text-ink">{p.sizes.length ? `from ${money(p.price)}` : money(p.price)}</p>
           {p.description && <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-ink/80">{p.description}</p>}
 
           <div className="mt-6">
@@ -90,7 +91,7 @@ export default async function ShopItemPage({
                 You&apos;re signed in with a staff account. Customers see a <strong>Buy now</strong> button here.
               </p>
             ) : (
-              <BuyBox productId={p.id} price={p.price} signedIn={viewer?.role === "customer"} />
+              <BuyBox productId={p.id} price={p.price} sizes={p.sizes} colors={p.colors} signedIn={viewer?.role === "customer"} />
             )}
           </div>
 

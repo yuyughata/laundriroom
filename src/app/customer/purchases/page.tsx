@@ -18,11 +18,11 @@ export default async function PurchasesPage() {
   const supabase = createClient();
   const { data } = await supabase
     .from("shop_orders")
-    .select("id, code, product_id, product_name, qty, amount, status, created_at")
+    .select("id, code, product_id, product_name, qty, amount, size_label, color, status, created_at")
     .order("created_at", { ascending: false });
   const orders = (data ?? []) as {
     id: string; code: string | null; product_id: string | null; product_name: string;
-    qty: number; amount: number; status: string; created_at: string;
+    qty: number; amount: number; size_label: string | null; color: string | null; status: string; created_at: string;
   }[];
 
   return (
@@ -45,6 +45,9 @@ export default async function PurchasesPage() {
                     : o.product_name}
                   {o.qty > 1 && <span className="text-slate"> × {o.qty}</span>}
                 </p>
+                {(o.size_label || o.color) && (
+                  <p className="text-xs text-slate">{[o.size_label, o.color].filter(Boolean).join(" · ")}</p>
+                )}
                 <p className="text-xs text-slate">{o.code ?? "—"} · {dateShort(o.created_at)}</p>
               </div>
               <div className="text-right">

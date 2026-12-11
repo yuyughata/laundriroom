@@ -161,6 +161,7 @@ export const EMAIL_TEMPLATES: Record<string, (ctx: EmailContext) => { subject: s
     ],
     rows: [
       { label: "Item", value: String(ctx.product_name ?? "—") },
+      ...(ctx.variant ? [{ label: "Variant", value: String(ctx.variant) }] : []),
       { label: "Quantity", value: String(ctx.qty ?? "1") },
       { label: "Total paid", value: String(ctx.amount ?? "—") },
       { label: "Reference", value: String(ctx.code ?? "—") },
@@ -176,6 +177,7 @@ export const EMAIL_TEMPLATES: Record<string, (ctx: EmailContext) => { subject: s
     ],
     rows: [
       { label: "Item", value: String(ctx.product_name ?? "—") },
+      ...(ctx.variant ? [{ label: "Variant", value: String(ctx.variant) }] : []),
       { label: "Quantity", value: String(ctx.qty ?? "1") },
       { label: "Total", value: String(ctx.amount ?? "—") },
       { label: "Customer", value: String(ctx.customer_name ?? "—") },

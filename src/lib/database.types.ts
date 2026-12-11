@@ -345,14 +345,18 @@ export type UserDirectoryRow = {
 
 // Platform shop (0069): the platform's own accessories storefront.
 export type ShopOrderStatus = "pending" | "paid" | "fulfilled" | "cancelled";
+// A size variant with its own price (0071).
+export type ShopSize = { label: string; price: number };
 export type ShopProduct = {
   id: string; name: string; description: string | null; price: number;
   image_path: string | null; image_paths: string[]; active: boolean; sort: number;
+  sizes: ShopSize[]; colors: string[];
   created_by: string | null; created_at: string; updated_at: string;
 };
 export type ShopOrder = {
   id: string; code: string | null; product_id: string | null; customer_id: string;
   product_name: string; unit_price: number; qty: number; amount: number;
+  size_label: string | null; color: string | null;
   status: ShopOrderStatus; provider: string | null; reference: string | null;
   paid_at: string | null; fulfilled_at: string | null; created_at: string;
 };

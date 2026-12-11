@@ -7,13 +7,16 @@ import {
   saveShopProduct, toggleShopProduct, deleteShopProduct, markShopOrderFulfilled,
 } from "@/lib/shopActions";
 
+export type ShopSize = { label: string; price: number };
 export type ShopProduct = {
   id: string; name: string; description: string | null; price: number;
   image_path: string | null; image_paths: string[]; active: boolean;
+  sizes: ShopSize[]; colors: string[];
 };
 
 export type ShopSale = {
   id: string; code: string | null; product_name: string; qty: number; amount: number;
+  size_label: string | null; color: string | null;
   status: string; paid_at: string | null; created_at: string;
   customer_name: string | null; customer_phone: string | null; customer_email: string | null;
 };
@@ -112,6 +115,72 @@ function ProductImages({ urls, onChange }: { urls: string[]; onChange: (urls: st
   );
 }
 
+/**
+ * Size variants (0071): rows of { label, price }. When a product has sizes the
+ * chosen size sets the price at checkout; the base price stays the "from" price.
+ */
+function SizesEditor({ sizes, onChange }: { sizes: ShopSize[]; onChange: (s: ShopSize[]) => void }) {
+  const set = (i: number, patch: Partial<ShopSize>) => onChange(sizes.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  return (
+    <div>
+      <input type="hidden" name="sizes" value={JSON.stringify(sizes.filter((s) => s.label.trim() && s.price > 0))} />
+      <p className="text-sm font-medium text-ink">Sizes <span className="font-normal text-slate">(optional)</span></p>
+      <p className="text-xs text-slate">Add a size and its own price. The customer picks one when buying.</p>
+      {sizes.length > 0 && (
+        <div className="mt-2 space-y-2">
+          {sizes.map((s, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <input className="field flex-1" placeholder="Size (e.g. Large)" value={s.label}
+                onChange={(e) => set(i, { label: e.target.value })} />
+              <input className="field w-28" inputMode="numeric" placeholder="Price (₦)"
+                value={s.price ? String(s.price) : ""}
+                onChange={(e) => set(i, { price: Math.max(0, Math.round(Number(e.target.value) || 0)) })} />
+              <button type="button" className="btn-ghost px-2 py-1.5 text-xs text-danger"
+                onClick={() => onChange(sizes.filter((_, j) => j !== i))} aria-label="Remove size">×</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <button type="button" className="btn-ghost mt-2 px-3 py-1.5 text-xs"
+        onClick={() => onChange([...sizes, { label: "", price: 0 }])}>+ Add size</button>
+    </div>
+  );
+}
+
+/** Colour tags (0071): a list of names the customer taps when buying. */
+function ColorsEditor({ colors, onChange }: { colors: string[]; onChange: (c: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    const v = draft.trim();
+    if (v && !colors.some((c) => c.toLowerCase() === v.toLowerCase())) onChange([...colors, v.slice(0, 40)]);
+    setDraft("");
+  };
+  return (
+    <div>
+      <input type="hidden" name="colors" value={JSON.stringify(colors)} />
+      <p className="text-sm font-medium text-ink">Colours <span className="font-normal text-slate">(optional)</span></p>
+      <p className="text-xs text-slate">Add colour tags the customer can tap when buying.</p>
+      {colors.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {colors.map((c, i) => (
+            <span key={c} className="inline-flex items-center gap-1 rounded-full border border-ink/15 bg-ivory px-3 py-1 text-xs text-ink">
+              {c}
+              <button type="button" className="text-slate hover:text-danger"
+                onClick={() => onChange(colors.filter((_, j) => j !== i))} aria-label={`Remove ${c}`}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="mt-2 flex items-center gap-2">
+        <input className="field flex-1" placeholder="Colour (e.g. Navy)" value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} />
+        <button type="button" className="btn-ghost px-3 py-1.5 text-xs" onClick={add}>+ Add colour</button>
+      </div>
+    </div>
+  );
+}
+
 function ProductForm({ product, onDone, onCancel }: {
   product?: ShopProduct; onDone: () => void; onCancel: () => void;
 }) {
@@ -120,6 +189,8 @@ function ProductForm({ product, onDone, onCancel }: {
   const [images, setImages] = useState<string[]>(
     product?.image_paths?.length ? product.image_paths : (product?.image_path ? [product.image_path] : []),
   );
+  const [sizes, setSizes] = useState<ShopSize[]>(product?.sizes ?? []);
+  const [colors, setColors] = useState<string[]>(product?.colors ?? []);
 
   return (
     <form className="card max-w-lg space-y-3 p-5" action={(fd) => start(async () => {
@@ -132,8 +203,11 @@ function ProductForm({ product, onDone, onCancel }: {
       <ProductImages urls={images} onChange={setImages} />
       <input className="field" name="name" placeholder="Name (e.g. Mesh laundry bag)" defaultValue={product?.name ?? ""} />
       <textarea className="field min-h-[72px]" name="description" placeholder="Description (optional)" defaultValue={product?.description ?? ""} />
-      <input className="field" name="price" inputMode="numeric" placeholder="Price (₦)"
+      <input className="field" name="price" inputMode="numeric"
+        placeholder={sizes.length ? "Base price (₦) — shown as “from”" : "Price (₦)"}
         defaultValue={product ? String(product.price) : ""} />
+      <SizesEditor sizes={sizes} onChange={setSizes} />
+      <ColorsEditor colors={colors} onChange={setColors} />
       {err && <p className="text-xs text-danger">{err}</p>}
       <div className="flex gap-2">
         <button className="btn-primary text-sm" disabled={pending}>Save</button>
@@ -192,9 +266,16 @@ function ProductCard({ product }: { product: ShopProduct }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <p className="font-medium text-ink">{product.name}</p>
-            <p className="font-display text-lg text-ink">{money(product.price)}</p>
+            <p className="font-display text-lg text-ink">{product.sizes.length ? `from ${money(product.price)}` : money(product.price)}</p>
           </div>
           {product.description && <p className="mt-0.5 line-clamp-2 text-xs text-slate">{product.description}</p>}
+          {(product.sizes.length > 0 || product.colors.length > 0) && (
+            <p className="mt-1 text-xs text-slate">
+              {product.sizes.length > 0 && `${product.sizes.length} size${product.sizes.length > 1 ? "s" : ""}`}
+              {product.sizes.length > 0 && product.colors.length > 0 && " · "}
+              {product.colors.length > 0 && product.colors.join(", ")}
+            </p>
+          )}
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -248,7 +329,12 @@ function SaleRow({ sale }: { sale: ShopSale }) {
   return (
     <tr className="border-t border-ink/10 align-top">
       <td className="px-3 py-3 font-mono text-xs text-ink">{sale.code ?? "—"}</td>
-      <td className="px-3 py-3 text-ink">{sale.product_name}</td>
+      <td className="px-3 py-3 text-ink">
+        {sale.product_name}
+        {(sale.size_label || sale.color) && (
+          <div className="text-xs text-slate">{[sale.size_label, sale.color].filter(Boolean).join(" · ")}</div>
+        )}
+      </td>
       <td className="px-3 py-3 text-slate">{sale.qty}</td>
       <td className="px-3 py-3 font-medium text-ink">{money(sale.amount)}</td>
       <td className="px-3 py-3 text-slate">
