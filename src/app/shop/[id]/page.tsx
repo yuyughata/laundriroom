@@ -33,15 +33,34 @@ async function load(id: string): Promise<Product | null> {
 }
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const p = await load(params.id);
-  if (!p) return { title: "Shop — laundriroom" };
+  const base = siteUrl();
+  let p: Product | null = null;
+  try { p = await load(params.id); } catch { p = null; }
+  if (!p) return { metadataBase: new URL(base), title: "Shop — laundriroom" };
+
+  const desc = p.description ?? `Buy ${p.name} from the laundriroom shop.`;
+  // The product's cover photo drives the WhatsApp / social link preview. It's an
+  // absolute Supabase public URL already; passing it through metadataBase keeps
+  // it absolute and lets the crawler fetch it.
+  const image = p.image_path
+    ? [{ url: p.image_path, width: 1200, height: 1200, alt: p.name }]
+    : undefined;
   return {
+    metadataBase: new URL(base),
     title: `${p.name} — laundriroom shop`,
-    description: p.description ?? `Buy ${p.name} from laundriroom.`,
+    description: desc,
     openGraph: {
+      type: "website",
+      url: `${base}/shop/${p.id}`,
       title: `${p.name} — laundriroom`,
-      description: p.description ?? `Buy ${p.name} from laundriroom.`,
-      images: p.image_path ? [{ url: p.image_path }] : undefined,
+      description: desc,
+      images: image,
+    },
+    twitter: {
+      card: image ? "summary_large_image" : "summary",
+      title: `${p.name} — laundriroom`,
+      description: desc,
+      images: p.image_path ? [p.image_path] : undefined,
     },
   };
 }

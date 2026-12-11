@@ -94,10 +94,13 @@ export default async function VendorProfilePage({ params }: { params: { slug: st
 
   // Platform shop (0069): the platform's own accessories, shown on every laundry's
   // page for visibility. Buying is handled on the item page (/shop/<id>).
-  const { data: shopRows } = await createClient()
-    .from("shop_products").select("id, name, description, price, image_path, sizes")
-    .eq("active", true).order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(24);
+  // Show at most 6 here; the full catalogue lives at /shop ("Show more").
+  const SHOP_PREVIEW = 6;
+  const { data: shopRows, count: shopCount } = await createClient()
+    .from("shop_products").select("id, name, description, price, image_path, sizes", { count: "exact" })
+    .eq("active", true).order("sort", { ascending: true }).order("created_at", { ascending: false }).limit(SHOP_PREVIEW);
   const shop = (shopRows ?? []) as { id: string; name: string; description: string | null; price: number; image_path: string | null; sizes: { label: string; price: number }[] }[];
+  const shopTotal = shopCount ?? shop.length;
 
   const orderCta = (big = false) => {
     const cls = `btn-accent ${big ? "w-full sm:w-auto sm:px-8" : "w-full sm:w-auto"}`;
@@ -268,7 +271,7 @@ export default async function VendorProfilePage({ params }: { params: { slug: st
         {shop.length > 0 && (
           <section id="shop" className="card scroll-mt-4 p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-display text-lg text-ink">Shop</h2>
+              <h2 className="font-display text-lg text-ink">Laundriroom Marketplace</h2>
               <p className="text-xs text-slate">Laundry accessories · delivered or collected</p>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -288,6 +291,13 @@ export default async function VendorProfilePage({ params }: { params: { slug: st
                 </Link>
               ))}
             </div>
+            {shopTotal > shop.length && (
+              <div className="mt-4 text-center">
+                <Link href="/shop" className="btn-ghost inline-flex items-center gap-1.5 px-5 py-2 text-sm">
+                  Show more — all {shopTotal} items
+                </Link>
+              </div>
+            )}
           </section>
         )}
 

@@ -377,6 +377,15 @@ promote an admin → deploy edge functions → wire Paystack).
   `shop_orders.size_label` / `.color`, shown on the item receipts, Admin → Shop
   → Sales, Customer → Purchases, and a "Variant" row on the settle emails
   (`_shared/shopNotify.ts`, both webhooks redeployed).
+  **Storefront + share preview:** the vendor public page Shop section is titled
+  **Laundriroom Marketplace** and shows at most 6 items; when more exist a
+  **"Show more"** link opens the full public storefront `/shop`
+  (`shop/page.tsx` + `shop/ShopGrid.tsx` — a responsive 2→3→4 card grid with a
+  name/description search box once there are >6 products). Each item page's
+  `generateMetadata` sets `metadataBase` + Open Graph/Twitter image from the
+  product's **cover photo** (hardened with try/catch so a load hiccup can't fall
+  back to the site default), so a shared `/shop/<id>` link previews the product
+  image, not the app icon.
 - **Live database:** migrations 0001–0071 are applied to the hosted project
   (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0071 since, via the
   Supabase MCP `apply_migration`/`execute_sql`, versions
