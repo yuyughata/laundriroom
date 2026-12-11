@@ -343,6 +343,20 @@ export type UserDirectoryRow = {
   created_at: string; vendor_id: string | null; vendor_name: string | null;
 };
 
+// Platform shop (0069): the platform's own accessories storefront.
+export type ShopOrderStatus = "pending" | "paid" | "fulfilled" | "cancelled";
+export type ShopProduct = {
+  id: string; name: string; description: string | null; price: number;
+  image_path: string | null; active: boolean; sort: number;
+  created_by: string | null; created_at: string; updated_at: string;
+};
+export type ShopOrder = {
+  id: string; code: string | null; product_id: string | null; customer_id: string;
+  product_name: string; unit_price: number; qty: number; amount: number;
+  status: ShopOrderStatus; provider: string | null; reference: string | null;
+  paid_at: string | null; fulfilled_at: string | null; created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -382,6 +396,8 @@ export type Database = {
       newsletters: Table<Newsletter>;
       rider_contacts: Table<RiderContact>;
       newsletter_recipients: Table<NewsletterRecipient>;
+      shop_products: Table<ShopProduct>;
+      shop_orders: Table<ShopOrder>;
     };
     Views: {
       order_summaries: { Row: OrderSummary; Relationships: [] };

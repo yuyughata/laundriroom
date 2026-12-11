@@ -334,8 +334,33 @@ promote an admin → deploy edge functions → wire Paystack).
   business-wide managers (`vendor_inquiry`/`vendor_warning`/
   `vendor_suspended`, payload `vendor_action_id`); they reply at
   Vendor → Reviews (`respond_quality_action`).
-- **Live database:** migrations 0001–0068 are applied to the hosted project
-  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0068 since, via the
+- **Platform shop (`0069`):** a platform-owned accessories storefront. Products
+  are the platform's own (not a vendor's) — admins manage them at **Admin → Shop**
+  (`shop_products`: name, description, price, photo, active; public `shop-images`
+  bucket, admin-write RLS; `src/app/admin/shop/*`, `src/lib/shopActions.ts`). The
+  active catalogue is **publicly readable and shown on every vendor's public page**
+  (`/v/<slug>` Shop section) for visibility, and each item has its own public page
+  `/shop/[id]` (image, description, quantity, **Buy now**; signed-out buyers go via
+  `/login?next=`). A purchase is a `shop_orders` row (`create_shop_order` RPC
+  snapshots name+price server-side; `SH-xxxx` code) — it is **not** a laundry
+  order, so it never touches `orders`/`payments`/payouts. **All sale money is the
+  platform's** (no vendor payout, no commission). `buyNow` (`src/app/shop/actions.ts`)
+  creates the pending row then calls `create-payment` with `{shop_order_id}`; that
+  function initialises Paystack/Flutterwave with a reference stored on
+  `shop_orders.reference` (no `payments` row). The **webhooks settle by reference**:
+  if a `charge.success`/`charge.completed` reference matches no `payments` row they
+  call `settleShopOrder` (`supabase/functions/_shared/shopNotify.ts`) which marks
+  the row paid and emails the **customer** (receipt) and **admins** (arrange
+  pickup/delivery) — self-contained Resend sender so the webhooks don't bundle the
+  big `emails.ts`; designed previews live in `src/lib/emails.ts`
+  (`shop_purchase_customer`/`shop_purchase_admin`). Fulfilment is off-app: admins
+  see paid sales + customer contact at Admin → Shop → Sales and **Mark fulfilled**
+  (`markShopOrderFulfilled`). Customers see their receipts at **Customer →
+  Purchases** (`/customer/purchases`). Dev simulator (no payment keys) marks the
+  purchase paid directly. Deployed live: `create-payment`, `paystack-webhook`,
+  `flutterwave-webhook`.
+- **Live database:** migrations 0001–0069 are applied to the hosted project
+  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0069 since, via the
   Supabase MCP `apply_migration`/`execute_sql`, versions
   recorded in `supabase_migrations.schema_migrations`). The MCP asks for an
   approval this cloud session can't show whenever SQL contains `drop …`

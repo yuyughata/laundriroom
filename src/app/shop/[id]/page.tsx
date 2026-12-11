@@ -1,0 +1,99 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Logo } from "@/components/ui/Logo";
+import { getProfile } from "@/lib/auth";
+import { money } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+import { BuyBox } from "./BuyBox";
+
+/**
+ * A platform shop item (0069). Public: anyone can view it; buying needs a
+ * customer account (the Buy button sends signed-out visitors to sign in and
+ * back). The money is the platform's — after payment the platform arranges
+ * pickup or delivery.
+ */
+
+export const dynamic = "force-dynamic";
+
+type Product = { id: string; name: string; description: string | null; price: number; image_path: string | null; active: boolean };
+
+async function load(id: string): Promise<Product | null> {
+  // uuid guard — a non-uuid id would error the query.
+  if (!/^[0-9a-f-]{32,36}$/i.test(id)) return null;
+  const { data } = await createClient()
+    .from("shop_products").select("id, name, description, price, image_path, active")
+    .eq("id", id).maybeSingle();
+  const p = data as Product | null;
+  return p && p.active ? p : null;
+}
+
+export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+  const p = await load(params.id);
+  if (!p) return { title: "Shop — laundriroom" };
+  return {
+    title: `${p.name} — laundriroom shop`,
+    description: p.description ?? `Buy ${p.name} from laundriroom.`,
+    openGraph: {
+      title: `${p.name} — laundriroom`,
+      description: p.description ?? `Buy ${p.name} from laundriroom.`,
+      images: p.image_path ? [{ url: p.image_path }] : undefined,
+    },
+  };
+}
+
+export default async function ShopItemPage({
+  params, searchParams,
+}: { params: { id: string }; searchParams: { paid?: string } }) {
+  const p = await load(params.id);
+  if (!p) notFound();
+
+  const viewer = await getProfile();
+  const isStaff = !!viewer && viewer.role !== "customer";
+  const paid = searchParams.paid === "1";
+
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8">
+      <div className="flex items-center justify-between">
+        <Link href="/" aria-label="laundriroom home"><Logo /></Link>
+        <Link href="/customer/purchases" className="text-sm text-slate hover:text-ink">My purchases</Link>
+      </div>
+
+      {paid && (
+        <div className="mt-6 rounded-card border border-teal/30 bg-teal/10 p-4 text-sm text-ink">
+          <strong>Payment received.</strong> Thank you! We&apos;ll be in touch to arrange pickup or delivery.
+          A receipt is on its way to your email.
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-6 sm:grid-cols-2">
+        <div className="aspect-square w-full overflow-hidden rounded-card border border-ink/10 bg-ivory">
+          {p.image_path
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={p.image_path} alt={p.name} className="h-full w-full object-cover" />
+            : <div className="flex h-full w-full items-center justify-center text-sm text-slate">No photo</div>}
+        </div>
+
+        <div className="flex flex-col">
+          <h1 className="font-display text-2xl text-ink">{p.name}</h1>
+          <p className="mt-1 font-display text-3xl text-ink">{money(p.price)}</p>
+          {p.description && <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-ink/80">{p.description}</p>}
+
+          <div className="mt-6">
+            {isStaff ? (
+              <p className="rounded-card border border-ink/10 bg-white p-4 text-sm text-slate">
+                You&apos;re signed in with a staff account. Customers see a <strong>Buy now</strong> button here.
+              </p>
+            ) : (
+              <BuyBox productId={p.id} price={p.price} signedIn={viewer?.role === "customer"} />
+            )}
+          </div>
+
+          <p className="mt-6 text-xs text-slate">
+            Sold by laundriroom. After payment we&apos;ll arrange pickup or delivery with you directly.
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}

@@ -10,11 +10,13 @@
 // ============================================================================
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createHmac } from "node:crypto";
+import { settleShopOrder } from "../_shared/shopNotify.ts";
 
 Deno.serve(async (req: Request) => {
   const PAYSTACK = Deno.env.get("PAYSTACK_SECRET_KEY")!;
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
   const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const SITE = (Deno.env.get("SITE_URL") ?? "").replace(/\/$/, "");
 
   const raw = await req.text();
   const signature = req.headers.get("x-paystack-signature") ?? "";
@@ -30,14 +32,18 @@ Deno.serve(async (req: Request) => {
     const reference = event.data?.reference as string;
     const { data: payment } = await db
       .from("payments").select("id, order_id, status").eq("reference", reference).maybeSingle();
-    if (!payment) return new Response("payment not found", { status: 200 });
-    if (payment.status === "succeeded") return new Response("already processed", { status: 200 });
-
-    await db.from("payments")
-      .update({ status: "succeeded", paid_at: new Date().toISOString() })
-      .eq("id", (payment as any).id);
-    // triggers close the order (if pay-on-delivery) and schedule the payout.
-    return new Response("ok", { status: 200 });
+    if (payment) {
+      if (payment.status === "succeeded") return new Response("already processed", { status: 200 });
+      await db.from("payments")
+        .update({ status: "succeeded", paid_at: new Date().toISOString() })
+        .eq("id", (payment as any).id);
+      // triggers close the order (if pay-on-delivery) and schedule the payout.
+      return new Response("ok", { status: 200 });
+    }
+    // Not a laundry order — maybe a platform shop purchase (0069), keyed by the
+    // same reference on shop_orders. Settle it and notify customer + admins.
+    if (await settleShopOrder(db, reference, SITE)) return new Response("ok", { status: 200 });
+    return new Response("payment not found", { status: 200 });
   }
 
   // ── Outgoing transfer: settle the vendor payout ──────────────────────────
