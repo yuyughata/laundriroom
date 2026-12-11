@@ -84,11 +84,15 @@ export async function settleShopOrder(db: any, reference: string, site: string):
   if (!reference) return false;
   const { data: order } = await db
     .from('shop_orders')
-    .select('id, code, product_name, qty, amount, status, customer_id')
+    .select('id, code, product_name, qty, amount, size_label, color, status, customer_id')
     .eq('reference', reference)
     .maybeSingle();
   if (!order) return false;                       // not a shop purchase
   if (order.status !== 'pending') return true;    // already settled
+
+  // A "Size · Colour" row shown on both receipts when the item had variants.
+  const variant = [order.size_label, order.color].filter(Boolean).join(' · ');
+  const variantRow = variant ? [{ label: 'Variant', value: variant }] : [];
 
   await db.from('shop_orders')
     .update({ status: 'paid', paid_at: new Date().toISOString() })
@@ -111,6 +115,7 @@ export async function settleShopOrder(db: any, reference: string, site: string):
         intro: `Hi ${customer.full_name ?? 'there'}, thanks for your purchase from the laundriroom shop. We've received your payment and our team will be in touch to arrange pickup or delivery.`,
         rows: [
           { label: 'Item', value: order.product_name },
+          ...variantRow,
           { label: 'Quantity', value: String(order.qty) },
           { label: 'Total paid', value: NGN(order.amount) },
           { label: 'Reference', value: order.code },
@@ -129,6 +134,7 @@ export async function settleShopOrder(db: any, reference: string, site: string):
         intro: 'A customer has paid for a shop item. Arrange pickup or delivery, then mark it fulfilled in the dashboard.',
         rows: [
           { label: 'Item', value: order.product_name },
+          ...variantRow,
           { label: 'Quantity', value: String(order.qty) },
           { label: 'Total', value: NGN(order.amount) },
           { label: 'Customer', value: customer?.full_name ?? '—' },

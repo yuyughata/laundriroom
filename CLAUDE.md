@@ -363,8 +363,22 @@ promote an admin → deploy edge functions → wire Paystack).
   Purchases** (`/customer/purchases`). Dev simulator (no payment keys) marks the
   purchase paid directly. Deployed live: `create-payment`, `paystack-webhook`,
   `flutterwave-webhook`.
-- **Live database:** migrations 0001–0070 are applied to the hosted project
-  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0070 since, via the
+  **Variants (`0071`):** a product can carry per-size prices and colour tags.
+  `shop_products.sizes` (jsonb `[{label, price}]`) — admin adds rows with an
+  **Add size** button at Admin → Shop; when a product has sizes the chosen size
+  sets the unit price and the base `price` becomes the **"from"** price (cards,
+  item page and vendor-page cards show "from ₦X"). `shop_products.colors`
+  (text[]) — admin adds colour tags; the customer taps one when buying. The
+  customer picks size/colour in `BuyBox` (`shop/[id]`); `buyNow` calls the new
+  `place_shop_order(p_product, p_qty, p_size, p_color)` RPC (replaces
+  `create_shop_order`, which is kept so live changes stay drop-free) — it
+  **resolves the size's price server-side** (so it can't be spoofed) and
+  validates the colour against the product's list. The purchase snapshots
+  `shop_orders.size_label` / `.color`, shown on the item receipts, Admin → Shop
+  → Sales, Customer → Purchases, and a "Variant" row on the settle emails
+  (`_shared/shopNotify.ts`, both webhooks redeployed).
+- **Live database:** migrations 0001–0071 are applied to the hosted project
+  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0071 since, via the
   Supabase MCP `apply_migration`/`execute_sql`, versions
   recorded in `supabase_migrations.schema_migrations`). The MCP asks for an
   approval this cloud session can't show whenever SQL contains `drop …`
