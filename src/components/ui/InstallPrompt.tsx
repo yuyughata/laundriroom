@@ -107,9 +107,12 @@ export function InstallPrompt() {
     } catch { /* ignore */ }
   }
 
+  // Anchored to the bottom-left corner (not centred) and lifted above the
+  // safe-area / any bottom menu, so it never covers centred content or the
+  // navigation controls at the bottom of the screen.
   const wrap =
-    "fixed inset-x-0 z-50 flex justify-center px-4 " +
-    "bottom-[calc(env(safe-area-inset-bottom,0px)+5rem)] sm:bottom-6";
+    "fixed left-3 z-50 flex justify-start " +
+    "bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] sm:left-6 sm:bottom-6";
 
   // Collapsed: a small floating pill that still invites installation.
   if (collapsed) {
@@ -130,7 +133,7 @@ export function InstallPrompt() {
 
   return (
     <div className={wrap}>
-      <div className="w-full max-w-md rounded-2xl border border-ink/10 bg-white p-4 shadow-xl shadow-ink/20">
+      <div className="w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-ink/10 bg-white p-4 shadow-xl shadow-ink/20">
         <div className="flex items-start gap-3">
           <img src="/brand/mark-dark.png" alt="" className="mt-0.5 h-9 w-9 shrink-0" />
           <div className="min-w-0 flex-1">
