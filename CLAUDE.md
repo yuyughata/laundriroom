@@ -395,8 +395,14 @@ promote an admin → deploy edge functions → wire Paystack).
   past "processing" (`ORDER_LOCKED`), **frees the bound tag** (status→free, the
   `tags.current_item_id` FK has no ON DELETE) and deletes the item; its
   item-scope extras cascade and `recompute_order_totals` re-prices.
-- **Live database:** migrations 0001–0072 are applied to the hosted project
-  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0072 since, via the
+  **Sub-code fix (`0073`):** `assign_item_subcode` (0003) numbered a new item
+  `count(*) + 1`, which collided with the `order_items_order_id_sub_code_key`
+  unique constraint once an item had been removed (0072) — the count no longer
+  matched the highest existing number, so the next check-in reused one. It now
+  numbers from the **highest existing suffix + 1**
+  (`max(regexp_replace(sub_code,'.*-',''))`), robust to deletions.
+- **Live database:** migrations 0001–0073 are applied to the hosted project
+  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0073 since, via the
   Supabase MCP `apply_migration`/`execute_sql`, versions
   recorded in `supabase_migrations.schema_migrations`). The MCP asks for an
   approval this cloud session can't show whenever SQL contains `drop …`
