@@ -138,6 +138,25 @@ export async function applyExtraToAllItems(order_id: string, extra_id: string) {
   return { ok: true };
 }
 
+/** Remove a checked-in item from an order (frees its tag, drops its extras, and
+ *  re-prices). Branch staff/admin only, and only while the order is still open
+ *  for check-in — enforced by the remove_order_item RPC (0072). */
+export async function removeOrderItem(order_id: string, order_item_id: string) {
+  const ctx = await getVendorContext();
+  const supabase = createClient();
+  if (!(await ownsOrder(supabase, order_id, ctx.vendorId))) return { error: "Wrong laundry." };
+  const { error } = await supabase.rpc("remove_order_item" as never, { p_item: order_item_id } as never);
+  if (error) {
+    const m = error.message;
+    if (m.includes("ORDER_LOCKED")) return { error: "This order is past check-in, so items can't be removed." };
+    if (m.includes("NOT_AUTHORIZED")) return { error: "You're not allowed to edit this order." };
+    if (m.includes("ITEM_NOT_FOUND")) return { error: "That item was already removed." };
+    return { error: m };
+  }
+  revalidatePath(`/vendor/orders/${order_id}`);
+  return { ok: true };
+}
+
 /** Remove an applied extra (by order_extras row id). */
 export async function removeOrderExtra(order_id: string, order_extra_id: string) {
   const ctx = await getVendorContext();
