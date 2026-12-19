@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { checkInItem, pressStage, confirmHandover, markOutForDelivery, rescheduleDelivery, confirmPickup, logDispatch,
-  applyItemExtra, applyExtraToAllItems, removeOrderExtra, confirmOrderTotal } from "../../actions";
+  applyItemExtra, applyExtraToAllItems, removeOrderExtra, removeOrderItem, confirmOrderTotal } from "../../actions";
 import { RiderPicker } from "@/components/riders/RiderPicker";
 import { createClient as createBrowser } from "@/lib/supabase/client";
 import { QrScanner } from "@/components/ui/QrScanner";
@@ -158,10 +158,26 @@ export function OrderWorkspace({
                       {it.condition_notes && <p className="text-xs text-warn">Condition: {it.condition_notes}</p>}
                       {it.photos?.length > 0 && <p className="text-xs text-slate">📷 {it.photos.length} photo{it.photos.length === 1 ? "" : "s"}</p>}
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm text-ink">{money(it.price_at_checkin)}</p>
-                      {markup != null && it.customer_price != null && Number(it.customer_price) !== Number(it.price_at_checkin) && (
-                        <p className="text-xs text-slate">customer pays {money(it.customer_price)}</p>
+                    <div className="flex items-start gap-3">
+                      <div className="text-right">
+                        <p className="text-sm text-ink">{money(it.price_at_checkin)}</p>
+                        {markup != null && it.customer_price != null && Number(it.customer_price) !== Number(it.price_at_checkin) && (
+                          <p className="text-xs text-slate">customer pays {money(it.customer_price)}</p>
+                        )}
+                      </div>
+                      {canCheckIn && (
+                        <button type="button" aria-label={`Remove ${t?.name ?? "item"} ${it.sub_code}`}
+                          className="shrink-0 rounded-full p-1 text-slate hover:text-danger disabled:opacity-40"
+                          disabled={pending}
+                          onClick={() => {
+                            if (!window.confirm(`Remove ${it.sub_code} (${t?.name ?? "item"})? Its tag is freed for reuse.`)) return;
+                            run(() => removeOrderItem(order.id, it.id));
+                          }}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2m2 0v14a1 1 0 01-1 1H6a1 1 0 01-1-1V6" />
+                            <path d="M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
                       )}
                     </div>
                   </div>

@@ -386,8 +386,17 @@ promote an admin → deploy edge functions → wire Paystack).
   product's **cover photo** (hardened with try/catch so a load hiccup can't fall
   back to the site default), so a shared `/shop/<id>` link previews the product
   image, not the app icon.
-- **Live database:** migrations 0001–0071 are applied to the hosted project
-  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0071 since, via the
+- **Remove an item at check-in (`0072`):** branch staff (or an admin) can take a
+  checked-in garment back off an order — a mistaken tag or a duplicate — via a
+  Remove (trash) button on each item row in `OrderWorkspace`, shown only while
+  the order is still open for check-in (`canCheckIn`). It calls `removeOrderItem`
+  (`vendor/actions.ts`) → the `remove_order_item(p_item)` SECURITY DEFINER RPC,
+  which authorises with `can_staff_branch`/`is_admin`, refuses once the order is
+  past "processing" (`ORDER_LOCKED`), **frees the bound tag** (status→free, the
+  `tags.current_item_id` FK has no ON DELETE) and deletes the item; its
+  item-scope extras cascade and `recompute_order_totals` re-prices.
+- **Live database:** migrations 0001–0072 are applied to the hosted project
+  (0033–0038 on 2026-11-03, 0039–0045 on 2026-11-04, 0046–0072 since, via the
   Supabase MCP `apply_migration`/`execute_sql`, versions
   recorded in `supabase_migrations.schema_migrations`). The MCP asks for an
   approval this cloud session can't show whenever SQL contains `drop …`
